@@ -345,7 +345,7 @@ struct TravelSplitApp: App {
         }
 
         let userName = tripViewModel.currentUser.name
-        let userEmail = tripViewModel.currentUser.email ?? ""
+        let userEmail = tripViewModel.currentUser.email
 
         FirebaseService.shared.ensureUserDocumentExists(userId: userId, name: userName, email: userEmail) { error in
             if let error = error {

@@ -136,6 +136,10 @@ class TripBalanceCalculator {
             return
         }
 
+        // Legacy expenses carry no currency of their own; they were entered in
+        // whatever the base currency was at the time, so capture it before it changes.
+        let previousBaseCurrencyCode = trip.baseCurrencyCode
+
         // Fetch latest rates before recalculating (ensures we use current rates)
         CurrencyConverterService.shared.fetchLatestRates { success in
             // Update the base currency
@@ -143,7 +147,7 @@ class TripBalanceCalculator {
 
             // Recalculate converted amounts for all expenses with the new base currency
             for (index, expense) in trip.expenses.enumerated() {
-                let expenseCurrency = expense.currencyCode ?? "USD"
+                let expenseCurrency = expense.currencyCode ?? previousBaseCurrencyCode
 
                 // Only recalculate if currencies differ
                 if expenseCurrency != currencyCode {

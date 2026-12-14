@@ -329,7 +329,7 @@ struct ExpenseCardView: View {
                         symbol: expense.currencySymbol,
                         font: .headline,
                         showBaseConversion: true,
-                        expenseCurrency: expense.currencyCode ?? "USD",
+                        expenseCurrency: expense.currencyCode ?? trip.baseCurrencyCode,
                         baseCurrency: trip.baseCurrencyCode,
                         baseSymbol: trip.baseCurrencySymbol,
                         savedConvertedAmount: expense.convertedAmount

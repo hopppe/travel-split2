@@ -622,7 +622,7 @@ struct TotalSummaryView: View {
                 return total // Skip this expense as it's a payment
             }
             
-            let expenseCurrency = expense.currencyCode ?? "USD"
+            let expenseCurrency = expense.currencyCode ?? trip.baseCurrencyCode
             let convertedAmount = CurrencyConverterService.shared.convert(
                 amount: expense.amount,
                 from: expenseCurrency,

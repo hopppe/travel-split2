@@ -23,6 +23,38 @@ class NotificationService: NSObject {
 
     private override init() {
         super.init()
+        observeLanguageChanges()
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
+
+    // MARK: - Language Sync
+
+    /// Keep Firestore's `language` field current so Cloud Functions send push
+    /// notifications in the language the user actually selected.
+    private func observeLanguageChanges() {
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleLanguageChange),
+            name: .languageDidChange,
+            object: nil
+        )
+    }
+
+    @objc private func handleLanguageChange() {
+        guard let userId = Auth.auth().currentUser?.uid else {
+            print("Language changed but no signed-in user; will sync on next token registration")
+            return
+        }
+
+        let language = LanguageManager.shared.currentLanguage.rawValue
+        FirebaseService.shared.updateUserLanguage(userId: userId, language: language) { error in
+            if let error = error {
+                print("Error syncing language to Firestore: \(error.localizedDescription)")
+            }
+        }
     }
 
     // MARK: - Permission Management

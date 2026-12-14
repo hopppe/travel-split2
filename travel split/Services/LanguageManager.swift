@@ -16,8 +16,10 @@ class LanguageManager: ObservableObject {
     /// Current app language
     @Published var currentLanguage: SupportedLanguage {
         didSet {
+            guard currentLanguage != oldValue else { return }
             saveLanguagePreference()
             updateLayoutDirection()
+            broadcastLanguageChange()
         }
     }
     
@@ -104,14 +106,12 @@ class LanguageManager: ObservableObject {
     
     /// Set the app language
     /// - Parameter language: The language to set
+    /// Note: settings binds a Picker straight to `currentLanguage`, so the change
+    /// notification is posted from that property's `didSet` rather than from here.
+    /// Otherwise switching language in settings would notify nobody.
     func setLanguage(_ language: SupportedLanguage) {
         print("Setting language to: \(language.rawValue)")
         currentLanguage = language
-        
-        // Force UI update by posting notification
-        DispatchQueue.main.async {
-            NotificationCenter.default.post(name: .languageDidChange, object: language)
-        }
     }
     
     /// Get localized string for a key
@@ -185,6 +185,14 @@ class LanguageManager: ObservableObject {
         return .english
     }
     
+    /// Announce a language change so observers can react (UI refresh, Firestore sync)
+    private func broadcastLanguageChange() {
+        let language = currentLanguage
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: .languageDidChange, object: language)
+        }
+    }
+
     /// Save language preference to UserDefaults
     private func saveLanguagePreference() {
         userDefaults.set(currentLanguage.rawValue, forKey: languageKey)

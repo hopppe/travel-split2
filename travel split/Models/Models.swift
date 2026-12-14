@@ -142,7 +142,9 @@ struct Trip: Identifiable, Codable {
         
         // Calculate what each person has paid and what they owe
         for expense in expenses {
-            let expenseCurrency = expense.currencyCode ?? "USD"
+            // Legacy expenses predate per-expense currency; they were entered in
+            // the trip's base currency, so fall back to that rather than USD.
+            let expenseCurrency = expense.currencyCode ?? baseCurrencyCode
             
             // Convert expense amount to base currency
             let convertedAmount = CurrencyConverterService.shared.convert(

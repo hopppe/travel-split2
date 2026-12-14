@@ -166,7 +166,7 @@ struct BalanceBreakdownSheet: View {
         
         // Calculate what each person has paid and what they owe
         for expense in trip.expenses {
-            let expenseCurrency = expense.currencyCode ?? "USD"
+            let expenseCurrency = expense.currencyCode ?? trip.baseCurrencyCode
             
             // Convert expense amount to base currency
             let convertedAmount = CurrencyConverterService.shared.convert(
@@ -254,7 +254,7 @@ struct BalanceBreakdownSheet: View {
         // Calculate totals from relevant expenses
         for expense in expensesToConsider {
             // Add what was paid
-            let expenseCurrency = expense.currencyCode ?? "USD"
+            let expenseCurrency = expense.currencyCode ?? trip.baseCurrencyCode
             let convertedAmount = CurrencyConverterService.shared.convert(
                 amount: expense.amount,
                 from: expenseCurrency,

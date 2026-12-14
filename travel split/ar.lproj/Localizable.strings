@@ -170,58 +170,23 @@
 "select_language" = "اختر اللغة";
 
 // MARK: - Additional Authentication
-"reset_password" = "إعادة تعيين كلمة المرور";
-"send_reset_link" = "إرسال رابط الإعادة";
-"enter_email_reset" = "أدخل عنوان بريدك الإلكتروني لتلقي رابط إعادة تعيين كلمة المرور.";
 
 // MARK: - Profile and Settings
-"profile" = "الملف الشخصي";
-"account" = "الحساب";
-"account_settings" = "إعدادات الحساب";
-"settings" = "الإعدادات";
-"save_name" = "حفظ الاسم";
-"update_profile" = "تحديث الملف الشخصي";
-"delete_all_data" = "حذف جميع البيانات";
-"delete_account" = "حذف الحساب";
-"sign_out" = "تسجيل الخروج";
-"feedback" = "التعليقات";
-"feedback_message" = "يرجى إرسال أي تعليقات حول التطبيق:";
-"welcome_to_equisplit" = "مرحباً بك في إكويسبليت";
 
 // MARK: - Confirmation Messages
-"sign_out_confirmation" = "تأكيد تسجيل الخروج";
-"are_you_sure_sign_out" = "هل أنت متأكد من رغبتك في تسجيل الخروج؟";
-"delete_data_confirmation" = "هل أنت متأكد من رغبتك في حذف جميع بياناتك؟ هذا الإجراء لا يمكن التراجع عنه.\n\nسيتم حذف جميع رحلاتك ومصاريفك ومعلوماتك الشخصية نهائياً من هذا الجهاز. ستعود إلى شاشة الترحيب.";
-"delete_account_confirmation" = "هل أنت متأكد من رغبتك في حذف حسابك؟ هذا الإجراء لا يمكن التراجع عنه.\n\nسيتم حذف حسابك نهائياً، لكنك ستبقى كمشارك في أي مجموعات انضممت إليها. سيظل بإمكان أعضاء المجموعة الآخرين رؤية مصاريفك وأرصدتك.";
 
 // MARK: - Trip Joining
-"enter_invite_code" = "أدخل رمز الدعوة للانضمام إلى الرحلة.";
-"invite_code" = "رمز الدعوة";
-"join_trip" = "انضم إلى الرحلة";
 
 // MARK: - Trip List and Management
-"groups" = "المجموعات";
 "your_groups" = "مجموعاتك";
 "no_groups_yet" = "لا توجد مجموعات بعد";
 "create_group_description" = "أنشئ مجموعة جديدة لبدء تتبع المصاريف مع الأصدقاء";
-"create_new_group" = "إنشاء مجموعة جديدة";
-"join_group" = "انضم إلى مجموعة";
 "edit_profile" = "تعديل الملف الشخصي";
 "add_options" = "خيارات الإضافة";
-"participants" = "المشاركون";
-"owed" = "مدين لك";
-"owe" = "مدين";
-"settled" = "مسوى";
-"you_are_owed" = "مدين لك";
-"you_owe" = "أنت مدين";
-"you_are_settled_up" = "أنت مسوى الحساب";
 "no_expenses" = "لا توجد مصاريف";
 
 // MARK: - Trip Actions
 "leave" = "مغادرة";
-"share_group" = "مشاركة المجموعة";
-"leave_group" = "مغادرة المجموعة";
-"cannot_leave_group" = "لا يمكن مغادرة المجموعة";
 "leave_group_confirmation" = "ستتم إزالتك من هذه المجموعة لكن المشاركين الآخرين سيحتفظون بالوصول.";
 "leave_group_last_participant" = "أنت آخر مشارك في هذه المجموعة. ستحذف المجموعة نهائياً ولا يمكن استردادها.";
 "outstanding_balance_message" = "لديك رصيد متبقي قدره %@. يجب تسوية جميع الديون قبل مغادرة المجموعة.";
@@ -230,7 +195,6 @@
 // MARK: - New Group Creation
 "new_group" = "مجموعة جديدة";
 "group_details" = "تفاصيل المجموعة";
-"group_name" = "اسم المجموعة";
 "description_optional" = "الوصف (اختياري)";
 "add_participants" = "إضافة مشاركين";
 "hide_participants" = "إخفاء المشاركين";
@@ -261,53 +225,25 @@
 "trip_not_found" = "الرحلة غير موجودة";
 
 // MARK: - Trip Detail Tabs
-"expenses" = "المصاريف";
-"balances" = "الأرصدة";
-"participants" = "المشاركون";
 
 // MARK: - Trip Actions Menu
-"add_expense" = "إضافة مصروف";
-"add_participant" = "إضافة مشارك";
-"change_currency" = "تغيير العملة";
 
 // MARK: - Leave Group
-"leave_group_last_participant" = "أنت آخر مشارك في هذه المجموعة. ستحذف المجموعة نهائياً ولا يمكن استردادها.";
-"leave_group_confirmation" = "ستتم إزالتك من هذه المجموعة لكن المشاركين الآخرين سيحتفظون بالوصول.";
-"cannot_leave_group" = "لا يمكن مغادرة المجموعة";
-"outstanding_balance_message" = "لديك رصيد متبقي بقيمة %@. يجب تسوية جميع الديون قبل مغادرة المجموعة.";
 
 // MARK: - Expense Management
-"no_expenses_yet" = "لا توجد مصاريف بعد";
-"add_first_expense" = "أضف أول مصروف لك لبدء التتبع";
 "add_your_first_expense" = "أضف أول مصروف لك";
 "creates_new_expense" = "ينشئ مصروف جديد لهذه الرحلة";
-"paid_by" = "دفعه";
-"edit_expense" = "تعديل المصروف";
-"delete_expense" = "حذف المصروف";
 "are_you_sure_delete_expense" = "هل أنت متأكد من حذف هذا المصروف؟";
 "double_tap_edit_expense" = "انقر مرتين لتعديل المصروف";
 "expense" = "المصروف";
-"no_expenses" = "لا توجد مصاريف";
 
 // MARK: - Expense Sheets
 "add_expense_title" = "إضافة مصروف";
 "edit_expense_title" = "تعديل المصروف";
-"expense_info" = "معلومات المصروف";
-"description" = "الوصف";
-"amount" = "المبلغ";
-"select_currency" = "اختر العملة";
-"expense_description" = "وصف المصروف";
-"expense_amount" = "مبلغ المصروف";
-"select_who_paid" = "اختر من دفع هذا المصروف";
 "on" = "في";
-"select_expense_date" = "اختر تاريخ المصروف";
-"split_between" = "قسم بين";
 "expense_date" = "تاريخ المصروف";
-"select_date" = "اختر التاريخ";
-"done" = "تم";
 
 // MARK: - Balance Management
-"all_settled_up" = "كل شيء مسوى!";
 "everyone_paid_fair_share" = "دفع الجميع نصيبهم العادل";
 "record_a_payment" = "تسجيل دفعة";
 "no_expenses_to_calculate" = "لا توجد مصاريف للحساب";
@@ -321,23 +257,17 @@
 "owes_others" = "يدين للآخرين";
 "is_settled_up" = "مسوى الحساب";
 "owes" = "يدين";
-"all_settled_up_lowercase" = "كل شيء مسوى";
-"total_trip_cost" = "إجمالي تكلفة الرحلة";
-"average_per_person" = "المتوسط لكل شخص";
 "tap_to_see_breakdown" = "انقر لرؤية تفصيل الرصيد";
 "tap_to_see_debt_breakdown" = "انقر لرؤية التفصيل";
 
 // MARK: - Participant Management
 "people_in_this_group" = "الأشخاص في هذه المجموعة";
-"edit_name" = "تعديل الاسم";
 "remove_participant" = "إزالة المشارك";
 "share_invite_link" = "مشاركة رابط الدعوة";
 "long_press_for_options" = "اضغط مطولاً للخيارات";
 "invite_people_to_claim" = "دعوة الأشخاص لاستلام العناصر النائبة";
 "share_group_to_claim" = "شارك المجموعة للسماح للآخرين باستلام المشاركين النائبين";
 "unclaimed_participants_message" = "لديك %@ %@ نائب غير مستلم. شارك رابط المجموعة حتى يتمكن الآخرون من الانضمام واستلام هؤلاء المشاركين.";
-"participant" = "مشارك";
-"participants" = "مشاركين";
 "add_participant_tip" = "نصيحة: يمكنك إضافة مشاركين نائبين يمكن للآخرين استلامهم عند انضمامهم.";
 "add_new_participant_hint" = "إضافة مشارك جديد لهذه المجموعة";
 "cannot_remove_participant" = "لا يمكن إزالة المشارك";
@@ -346,34 +276,19 @@
 "are_you_sure_remove_participant" = "هل أنت متأكد من إزالة %@ من هذه المجموعة؟";
 "are_you_sure_remove_this_participant" = "هل أنت متأكد من إزالة هذا المشارك؟";
 "remove" = "إزالة";
-"your_name" = "اسمك";
-"enter_your_name" = "أدخل اسمك";
 "edit_name_title" = "تعديل الاسم";
 "update_name_in_group_only" = "سيؤدي هذا إلى تحديث اسمك في هذه المجموعة فقط.";
 "placeholder_participant" = "مشارك نائب";
 "placeholder" = "نائب";
-"save" = "حفظ";
 
 // MARK: - Add Participant Sheet
-"previous_participants" = "المشاركون السابقون";
-"add_participants" = "إضافة مشاركين";
-"name" = "الاسم";
-"add_more" = "إضافة المزيد";
 "add_participants_title" = "إضافة مشاركين";
-"selected" = "محدد";
-"double_tap_to_remove" = "انقر مرتين للإزالة";
-"double_tap_to_add" = "انقر مرتين للإضافة";
 
 // MARK: - Record Payment Sheet
-"payment_details" = "تفاصيل الدفعة";
-"payment_amount" = "مبلغ الدفعة";
-"from" = "من";
-"to" = "إلى";
 "select_recipient" = "اختر المستلم";
 "note_optional" = "ملاحظة (اختيارية)";
 "payment_note" = "ملاحظة الدفعة";
 "record_payment_info" = "تسجيل الدفعة يساعد في تتبع من سوى ديونه. هذا ينشئ مصروف خاص يظهر أن الدين تم دفعه.";
-"record_payment" = "تسجيل الدفعة";
 "settle_all_my_balances" = "تسوية جميع أرصدتي";
 "record_payment_title" = "تسجيل الدفعة";
 "select_currency_title" = "اختر العملة";
@@ -445,10 +360,8 @@
 "youre_owed" = "مستحق لك";
 
 // MARK: - Balance Dashboard
-"your_balance" = "رصيدك";
 "all_balanced" = "كل شيء متوازن!";
 "everyone_settled_up" = "الجميع سوّى حسابه";
-"all_settled_up" = "تمت التسوية الكاملة";
 
 // MARK: - Sync Status
 "synced" = "متزامن";

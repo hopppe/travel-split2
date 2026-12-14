@@ -551,6 +551,24 @@ class FirebaseService {
         }
     }
 
+    /// Update the user's language preference in Firestore.
+    /// Cloud Functions read this field to localize push notifications, so it has to stay
+    /// in sync whenever the user switches language - not only at FCM token registration.
+    func updateUserLanguage(userId: String, language: String, completion: @escaping (Error?) -> Void) {
+        let db = Firestore.firestore()
+        let userRef = db.collection("users").document(userId)
+
+        userRef.setData(["language": language], merge: true) { error in
+            if let error = error {
+                print("Error updating user language: \(error.localizedDescription)")
+                completion(error)
+            } else {
+                print("User language updated to \(language) for user: \(userId)")
+                completion(nil)
+            }
+        }
+    }
+
     /// Remove FCM token from Firestore (on sign out or disable notifications)
     func removeFCMToken(userId: String, completion: @escaping (Error?) -> Void) {
         let db = Firestore.firestore()
