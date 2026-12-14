@@ -21,7 +21,8 @@ export function money(amount: number, code: string, opts?: { sign?: boolean; abs
   const sym = info.symbol;
   const prefix = sym.length <= 2 || /[^A-Za-z]/.test(sym) ? sym : `${sym} `;
   const sign = v < 0 ? '-' : opts?.sign && v > 0 ? '+' : '';
-  return `${sign}${prefix}${body}`;
+  // LTR isolate keeps "$90.50" intact inside Arabic (RTL) sentences.
+  return `\u2066${sign}${prefix}${body}\u2069`;
 }
 
 export const plain = (amount: number, code: string) => nf(currencyDecimals(code)).format(amount);

@@ -88,6 +88,8 @@ export const en = {
   you_lent: 'you lent',
   you_borrowed: 'you borrowed',
   not_involved: 'not involved',
+  payment_you_paid: 'You paid {{to}}',
+  payment_paid_you: '{{from}} paid you',
   payment_row: '{{from}} paid {{to}}',
   search_expenses: 'Search expenses',
   no_results: 'No matching expenses',

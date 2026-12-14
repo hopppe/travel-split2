@@ -25,12 +25,19 @@ export default function SettingsScreen() {
   const [name, setName] = useState(profile?.name ?? '');
   const [pick, setPick] = useState(false);
 
-  const commitName = () => {
-    if (name.trim() && name.trim() !== profile?.name) saveName(name);
+  const commitName = (text?: string) => {
+    const v = (text ?? name).trim();
+    if (v && v !== profile?.name) saveName(v);
   };
 
   const signOut = () => {
-    const go = () => logOut().catch(showError);
+    const go = () =>
+      logOut()
+        .then(() => {
+          if (router.canDismiss()) router.dismissAll();
+          router.replace('/welcome');
+        })
+        .catch(showError);
     if (isAnonymous) confirm(t('settings_sign_out'), t('settings_sign_out_guest_warning'), t('settings_sign_out'), go);
     else go();
   };
@@ -58,7 +65,7 @@ export default function SettingsScreen() {
       <Header title={t('settings_title')} />
       <Screen>
         <Section title={t('settings_profile')} style={{ marginTop: 4 }}>
-          <Field accessibilityLabel={t('settings_name')} placeholder={t('settings_name')} value={name} onChangeText={setName} onBlur={commitName} onSubmitEditing={commitName} returnKeyType="done" maxLength={40} prefix={<UserRound size={18} color={c.text3} />} />
+          <Field accessibilityLabel={t('settings_name')} placeholder={t('settings_name')} value={name} onChangeText={setName} onBlur={() => commitName()} onSubmitEditing={(e) => commitName(e.nativeEvent.text)} returnKeyType="done" maxLength={40} prefix={<UserRound size={18} color={c.text3} />} />
         </Section>
 
         <Section title={t('settings_account')}>

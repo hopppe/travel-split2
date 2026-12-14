@@ -218,7 +218,7 @@ function ExpenseRow({ e, trip, meId, nameOf, lang }: { e: Expense; trip: Trip; m
         </View>
         <View style={{ flex: 1 }}>
           <Txt v="bodyStrong" numberOfLines={1}>
-            {pay ? t('payment_row', { from: payer, to }) : e.title}
+            {pay ? (e.paidBy.id === meId ? t('payment_you_paid', { to }) : e.shares[0]?.user.id === meId ? t('payment_paid_you', { from: payer }) : t('payment_row', { from: payer, to })) : e.title}
           </Txt>
           <Txt v="caption" numberOfLines={1} style={{ marginTop: 2 }}>
             {pay

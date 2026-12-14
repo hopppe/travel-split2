@@ -67,7 +67,7 @@ export default function ExpenseDetail() {
             <Txt style={{ fontSize: 34 }}>{pay ? '💸' : meta.emoji}</Txt>
           </View>
           <Txt v="h2" center>
-            {pay ? t('payment_row', { from: nameOf(e.paidBy.id, e.paidBy.name), to: e.shares[0] ? nameOf(e.shares[0].user.id, e.shares[0].user.name) : '' }) : e.title}
+            {pay ? (e.paidBy.id === me?.id ? t('payment_you_paid', { to: e.shares[0] ? nameOf(e.shares[0].user.id, e.shares[0].user.name) : '' }) : e.shares[0]?.user.id === me?.id ? t('payment_paid_you', { from: nameOf(e.paidBy.id, e.paidBy.name) }) : t('payment_row', { from: nameOf(e.paidBy.id, e.paidBy.name), to: e.shares[0] ? nameOf(e.shares[0].user.id, e.shares[0].user.name) : '' })) : e.title}
           </Txt>
           <Txt v="hero">{money(e.amount, cur)}</Txt>
           {cur !== trip.baseCurrencyCode && <Txt v="caption">≈ {money(e.amount * baseFactor(e, trip.baseCurrencyCode), trip.baseCurrencyCode)}</Txt>}

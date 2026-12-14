@@ -85,6 +85,8 @@ export const ar: { [K in keyof typeof en]: (typeof en)[K] } = {
   you_lent: 'لك',
   you_borrowed: 'عليك',
   not_involved: 'غير مشارك',
+  payment_you_paid: 'دفعت إلى {{to}}',
+  payment_paid_you: '{{from}} دفع لك',
   payment_row: '{{from}} دفع إلى {{to}}',
   search_expenses: 'ابحث في المصاريف',
   no_results: 'لا توجد مصاريف مطابقة',

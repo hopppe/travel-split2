@@ -235,7 +235,9 @@ export async function registerPush(force = false) {
       if (u) saveUserDoc(u, { fcmToken: t }).catch((e) => console.warn('[push] token refresh save failed', e));
     });
   } catch (e) {
-    pushFor = null; // allow a retry next time
+    // No APNs/FCM (simulator, unsigned build) fails the same way every time: don't retry this
+    // session. Other errors may be transient, so allow a retry on the next action.
+    if ((e as any)?.code !== 'messaging/unregistered') pushFor = null;
     throw e;
   }
 }

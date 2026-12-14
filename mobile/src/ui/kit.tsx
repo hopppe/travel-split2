@@ -396,7 +396,7 @@ export function Chip({ label, active, onPress, icon }: { label: string; active?:
 }
 
 export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
-  const { c } = useTheme();
+  const { c, dark } = useTheme();
   return (
     <Row gap={4} style={{ backgroundColor: c.surface2, borderRadius: 14, padding: 4 }}>
       {options.map((o) => {
@@ -413,7 +413,7 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
               borderRadius: 11,
               alignItems: 'center',
               justifyContent: 'center',
-              backgroundColor: on ? c.surface : 'transparent',
+              backgroundColor: on ? (dark ? '#33364A' : c.surface) : 'transparent',
               ...(on ? { shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 1 } : null),
             }}
           >
