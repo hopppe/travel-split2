@@ -2,7 +2,7 @@ import { View } from 'react-native';
 
 import type { Stats } from '@/lib/balances';
 import { money } from '@/lib/format';
-import { t as tt, useT, type TKey } from '@/lib/i18n';
+import { useT, type TKey } from '@/lib/i18n';
 import { CATEGORY_META, useTheme } from '@/lib/theme';
 import type { Trip } from '@/lib/types';
 
@@ -47,7 +47,7 @@ export function InsightsTab({ trip, st }: { trip: Trip; st: Stats }) {
               <View key={x.category} style={{ gap: 6 }}>
                 <Row style={{ justifyContent: 'space-between' }}>
                   <Txt v="bodyStrong">
-                    {meta.emoji} {tt(`cat_${x.category}` as TKey)}
+                    {meta.emoji} {t(`cat_${x.category}` as TKey)}
                   </Txt>
                   <Txt v="sub" color={c.text}>
                     {money(x.amount, base)} · {Math.round((x.amount / st.total) * 100)}%

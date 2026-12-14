@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import { Alert, ScrollView, View } from 'react-native';
 
 import { errorText } from '@/lib/errors';
 import { useT } from '@/lib/i18n';
@@ -49,9 +49,9 @@ export default function Account() {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
       <Header close />
-      <ScrollView contentContainerStyle={{ padding: 20, gap: 14 }} keyboardShouldPersistTaps="handled">
+      <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: 20, gap: 14 }} keyboardShouldPersistTaps="handled">
         <Txt v="title">{mode === 'create' ? t('account_create_title') : t('account_sign_in_title')}</Txt>
         <Txt v="body" color={c.text2}>
           {mode === 'create' ? t('account_create_sub') : t('account_sign_in_sub')}
@@ -84,6 +84,6 @@ export default function Account() {
           }}
         />
       </ScrollView>
-    </KeyboardAvoidingView>
+    </View>
   );
 }

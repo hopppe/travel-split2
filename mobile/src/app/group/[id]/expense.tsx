@@ -1,13 +1,13 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Check, ReceiptText } from 'lucide-react-native';
 import { useMemo, useRef, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
+import { Alert, ScrollView, TextInput, View } from 'react-native';
 
 import { saveExpense } from '@/lib/actions';
 import { allocate, meIn } from '@/lib/balances';
 import { convert, currencyDecimals } from '@/lib/currency';
 import { showError } from '@/lib/errors';
-import { money, parseAmount, plain } from '@/lib/format';
+import { cleanAmountInput, money, parseAmount, plain } from '@/lib/format';
 import { t as tt, useT, type TKey } from '@/lib/i18n';
 import { uuid } from '@/lib/model';
 import { computeSplit, guessCategory, toShares } from '@/lib/split';
@@ -16,7 +16,7 @@ import { CATEGORY_META, radius, useTheme } from '@/lib/theme';
 import { CATEGORIES, type Category, type Expense, type Member, type SplitMode, type Trip } from '@/lib/types';
 import { CurrencyPicker, CurrencyPill } from '@/ui/CurrencyPicker';
 import { DateField } from '@/ui/DateField';
-import { Avatar, Button, Card, Chip, Divider, Empty, Field, Header, Row, Section, Segmented, Tap, Txt, haptic } from '@/ui/kit';
+import { Avatar, BottomBar, Button, Card, Chip, Divider, Empty, Field, Header, Row, Section, Segmented, Tap, Txt, haptic } from '@/ui/kit';
 
 export default function ExpenseScreen() {
   const { id, eid } = useLocalSearchParams<{ id: string; eid?: string }>();
@@ -107,14 +107,14 @@ function Editor({ trip, existing }: { trip: Trip; existing?: Expense }) {
     if (!amount) return null;
     if (mode === 'equal') return selected.length ? t('split_each', { amount: money(amount / selected.length, currency) }) : null;
     if (mode === 'exact') return split.valid ? t('split_ok') : split.remainder > 0 ? t('split_remaining', { amount: money(split.remainder, currency) }) : t('split_over', { amount: money(-split.remainder, currency) });
-    if (mode === 'percent') return split.valid ? t('split_ok') : t('split_percent_left', { value: plain(split.remainder, 'USD') });
+    if (mode === 'percent') return split.valid ? t('split_ok') : split.remainder > 0 ? t('split_percent_left', { value: plain(split.remainder, 'USD') }) : t('split_percent_over', { value: plain(-split.remainder, 'USD') });
     return null;
   })();
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
       <Header title={existing ? t('expense_edit') : t('expense_new')} close />
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 140 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
+      <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: 16, paddingBottom: 140 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
         {/* amount */}
         <Card style={{ alignItems: 'center', paddingVertical: 22 }}>
           <Row gap={10}>
@@ -123,12 +123,12 @@ function Editor({ trip, existing }: { trip: Trip; existing?: Expense }) {
           <TextInput
             ref={amountRef}
             value={amountText}
-            onChangeText={setAmountText}
+            onChangeText={(v) => setAmountText(cleanAmountInput(v))}
             placeholder="0"
             placeholderTextColor={c.text3}
             keyboardType="decimal-pad"
             autoFocus={!existing}
-            accessibilityLabel={tt('settle_amount')}
+            accessibilityLabel={t('settle_amount')}
             style={{ fontSize: 52, fontWeight: '800', color: c.text, textAlign: 'center', minWidth: 160, marginTop: 6, fontVariant: ['tabular-nums'] }}
           />
           {currency !== trip.baseCurrencyCode && amount > 0 && (
@@ -142,7 +142,7 @@ function Editor({ trip, existing }: { trip: Trip; existing?: Expense }) {
           {CATEGORIES.map((cat) => (
             <Chip
               key={cat}
-              label={`${CATEGORY_META[cat].emoji} ${tt(`cat_${cat}` as TKey)}`}
+              label={`${CATEGORY_META[cat].emoji} ${t(`cat_${cat}` as TKey)}`}
               active={category === cat}
               onPress={() => {
                 setCategory(cat);
@@ -232,7 +232,7 @@ function Editor({ trip, existing }: { trip: Trip; existing?: Expense }) {
                       {mode !== 'exact' && amount > 0 && (split.amounts[m.id] ?? 0) > 0 && <Txt v="caption">{money(split.amounts[m.id], currency)}</Txt>}
                       <TextInput
                         value={inputs[m.id] ?? ''}
-                        onChangeText={(v) => setInputs((s) => ({ ...s, [m.id]: v }))}
+                        onChangeText={(v) => setInputs((s) => ({ ...s, [m.id]: cleanAmountInput(v) }))}
                         placeholder="0"
                         placeholderTextColor={c.text3}
                         keyboardType="decimal-pad"
@@ -266,11 +266,11 @@ function Editor({ trip, existing }: { trip: Trip; existing?: Expense }) {
           <Field placeholder={t('expense_note_placeholder')} value={note} onChangeText={setNote} multiline maxLength={300} style={{ minHeight: 60 }} />
         </Section>
       </ScrollView>
-      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 16, paddingBottom: 30, backgroundColor: c.bg }}>
+      <BottomBar>
         <Button title={t('expense_save')} onPress={save} loading={busy} disabled={!amount || !title.trim()} />
-      </View>
+      </BottomBar>
       <CurrencyPicker visible={pickCur} value={currency} onClose={() => setPickCur(false)} onPick={setCurrency} recent={[trip.baseCurrencyCode, ...new Set(trip.expenses.map((e) => e.currencyCode || trip.baseCurrencyCode))]} />
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 

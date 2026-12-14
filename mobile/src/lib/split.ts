@@ -33,9 +33,12 @@ export function computeSplit(
   if (mode === 'percent') {
     const pcts = ids.map((id) => inputs[id] ?? 0);
     const sum = pcts.reduce((a, b) => a + b, 0);
-    allocate(total, pcts, decimals).forEach((a, i) => (amounts[ids[i]] = a));
     const remainder = Math.round((100 - sum) * 100) / 100;
-    return { amounts, valid: Math.abs(remainder) < 0.05, remainder };
+    const valid = Math.abs(remainder) < 0.05;
+    // Valid: allocate so cents add up exactly. Invalid: show each person's raw share.
+    if (valid) allocate(total, pcts, decimals).forEach((a, i) => (amounts[ids[i]] = a));
+    else ids.forEach((id, i) => (amounts[id] = Math.round((total * pcts[i]) / 100 * 10 ** decimals) / 10 ** decimals));
+    return { amounts, valid, remainder };
   }
   // shares
   const w = ids.map((id) => inputs[id] ?? 0);

@@ -1,9 +1,10 @@
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react-native';
-import { type ReactNode, forwardRef, useState } from 'react';
+import { type ReactNode, forwardRef, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   Platform,
   Pressable,
   type PressableProps,
@@ -261,6 +262,7 @@ export function Screen({ children, scroll = true, pad = true, bottom }: { childr
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       {scroll ? (
         <ScrollView
+          automaticallyAdjustKeyboardInsets
           contentContainerStyle={{ padding: pad ? 16 : 0, paddingBottom: (bottom ? 110 : 40) + insets.bottom }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
@@ -271,11 +273,34 @@ export function Screen({ children, scroll = true, pad = true, bottom }: { childr
       ) : (
         children
       )}
-      {bottom && (
-        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 16, paddingBottom: Math.max(insets.bottom, 16), backgroundColor: c.bg }}>
-          {bottom}
-        </View>
-      )}
+      {bottom && <BottomBar>{bottom}</BottomBar>}
+    </View>
+  );
+}
+
+/** iOS keyboard height (Android resizes the window itself). */
+export function useKeyboardHeight() {
+  const [h, setH] = useState(0);
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    const show = Keyboard.addListener('keyboardWillShow', (e) => setH(e.endCoordinates.height));
+    const hide = Keyboard.addListener('keyboardWillHide', () => setH(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return h;
+}
+
+/** Action bar pinned to the bottom that rides above the keyboard. */
+export function BottomBar({ children }: { children: ReactNode }) {
+  const { c } = useTheme();
+  const insets = useSafeAreaInsets();
+  const kb = useKeyboardHeight();
+  return (
+    <View style={{ position: 'absolute', left: 0, right: 0, bottom: kb, paddingHorizontal: 16, paddingTop: 10, paddingBottom: kb ? 10 : Math.max(insets.bottom, 16), backgroundColor: c.bg }}>
+      {children}
     </View>
   );
 }

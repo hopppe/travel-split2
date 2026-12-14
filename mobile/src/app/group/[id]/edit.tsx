@@ -133,7 +133,7 @@ export default function EditGroup() {
           </Card>
         </Section>
       </Screen>
-      <CurrencyPicker visible={pick} value={trip.baseCurrencyCode} onClose={() => setPick(false)} onPick={changeCurrency} />
+      <CurrencyPicker title={t('group_currency')} visible={pick} value={trip.baseCurrencyCode} onClose={() => setPick(false)} onPick={changeCurrency} />
     </View>
   );
 }

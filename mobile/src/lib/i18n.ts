@@ -23,10 +23,17 @@ export function applyLanguage() {
 export type TKey = keyof typeof en;
 export const t = (key: TKey, opts?: Record<string, unknown>) => i18n.t(key, opts);
 
+// One translator per language. Its identity changes with the language, so memoized
+// components (React Compiler) re-render their strings when the language switches.
+const translators = {
+  en: (key: TKey, opts?: Record<string, unknown>) => i18n.t(key, { ...opts, locale: 'en' }),
+  ar: (key: TKey, opts?: Record<string, unknown>) => i18n.t(key, { ...opts, locale: 'ar' }),
+};
+
 /** Subscribes the component to language changes and returns t + rtl flag. */
 export function useT() {
   const pref = useApp((s) => s.settings.language);
   const lang = pref === 'system' ? deviceLang() : pref;
   i18n.locale = lang;
-  return { t, lang, rtl: lang === 'ar' };
+  return { t: translators[lang], lang, rtl: lang === 'ar' };
 }

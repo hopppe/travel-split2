@@ -1,12 +1,12 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowDown } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
+import { Alert, ScrollView, TextInput, View } from 'react-native';
 
 import { recordPayment } from '@/lib/actions';
 import { meIn, simplifyDebts } from '@/lib/balances';
 import { showError } from '@/lib/errors';
-import { money, parseAmount } from '@/lib/format';
+import { cleanAmountInput, money, parseAmount } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { useApp, useTrip } from '@/lib/store';
 import { useTheme } from '@/lib/theme';
@@ -74,9 +74,9 @@ export default function Settle() {
   );
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
       <Header title={t('settle_title')} close />
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+      <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
         {debts.length > 0 && (
           <View>
             <Txt v="label" style={{ marginBottom: 10, marginStart: 4 }}>
@@ -116,7 +116,7 @@ export default function Settle() {
           <CurrencyPill code={currency} onPress={() => setPick(true)} />
           <TextInput
             value={amountText}
-            onChangeText={setAmountText}
+            onChangeText={(v) => setAmountText(cleanAmountInput(v))}
             placeholder="0"
             placeholderTextColor={c.text3}
             keyboardType="decimal-pad"
@@ -129,7 +129,7 @@ export default function Settle() {
         <Button title={t('settle_save')} onPress={save} loading={busy} disabled={!amount || !from || !to || from === to} style={{ marginTop: 20 }} />
       </ScrollView>
       <CurrencyPicker visible={pick} value={currency} onClose={() => setPick(false)} onPick={setCurrency} recent={[trip.baseCurrencyCode]} />
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 

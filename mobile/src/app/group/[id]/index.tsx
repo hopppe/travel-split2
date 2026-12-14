@@ -78,7 +78,7 @@ function GroupBody({ trip }: { trip: Trip }) {
         <Row style={{ justifyContent: 'space-between' }}>
           <View style={{ flex: 1 }}>
             {Math.abs(myBal) < 0.01 ? (
-              <Txt v="h2">{t('group_all_settled')} ✨</Txt>
+              <Txt v="h2">{debts.length ? t('home_all_settled') : t('group_all_settled')} ✨</Txt>
             ) : (
               <>
                 <Txt v="sub" color={myBal > 0 ? c.green : c.red} style={{ fontWeight: '700' }}>

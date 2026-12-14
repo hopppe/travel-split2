@@ -9,7 +9,7 @@ import { useT } from '@/lib/i18n';
 import { useTheme } from '@/lib/theme';
 import type { Trip } from '@/lib/types';
 
-import { Avatar, Button, Card, Divider, Empty, Row, Section, Txt } from '../kit';
+import { Avatar, Button, Card, Divider, Empty, IconButton, Row, Section, Txt } from '../kit';
 
 export function BalancesTab({ trip, bal, debts, meId }: { trip: Trip; bal: Record<string, number>; debts: Debt[]; meId?: string }) {
   const { c } = useTheme();
@@ -37,38 +37,34 @@ export function BalancesTab({ trip, bal, debts, meId }: { trip: Trip; bal: Recor
               return (
                 <View key={`${d.from.id}-${d.to.id}`}>
                   {i > 0 && <Divider inset={16} />}
-                  <View style={{ padding: 14, gap: 12 }}>
-                    <Row>
-                      <Avatar name={d.from.name} id={d.from.id} size={36} faded={!d.from.isClaimed} />
-                      <ArrowRight size={16} color={c.text3} style={{ transform: [{ scaleX: rtl ? -1 : 1 }] }} />
-                      <Avatar name={d.to.name} id={d.to.id} size={36} faded={!d.to.isClaimed} />
-                      <View style={{ flex: 1 }}>
-                        <Txt v="sub" color={c.text} numberOfLines={2}>
-                          <Txt v="sub" color={c.text} style={{ fontWeight: '700' }}>
-                            {name(d.from.id, d.from.name)}
-                          </Txt>{' '}
-                          {t('owes')}{' '}
-                          <Txt v="sub" color={c.text} style={{ fontWeight: '700' }}>
-                            {name(d.to.id, d.to.name)}
-                          </Txt>
+                  <Row style={{ padding: 14 }}>
+                    <Avatar name={d.from.name} id={d.from.id} size={34} faded={!d.from.isClaimed} />
+                    <ArrowRight size={14} color={c.text3} style={{ transform: [{ scaleX: rtl ? -1 : 1 }] }} />
+                    <Avatar name={d.to.name} id={d.to.id} size={34} faded={!d.to.isClaimed} />
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Txt v="sub" color={c.text} numberOfLines={2}>
+                        <Txt v="sub" color={c.text} style={{ fontWeight: '700' }}>
+                          {name(d.from.id, d.from.name)}
+                        </Txt>{' '}
+                        {t(d.from.id === meId ? 'owe' : 'owes')}{' '}
+                        <Txt v="sub" color={c.text} style={{ fontWeight: '700' }}>
+                          {name(d.to.id, d.to.name)}
                         </Txt>
-                      </View>
-                      <Txt v="mono" color={d.from.id === meId ? c.red : d.to.id === meId ? c.green : c.text}>
+                      </Txt>
+                      <Txt v="bodyStrong" color={d.from.id === meId ? c.red : d.to.id === meId ? c.green : c.text}>
                         {money(d.amount, base)}
                       </Txt>
-                    </Row>
-                    <Row gap={8} style={{ justifyContent: 'flex-end' }}>
-                      {d.to.id === meId && (
-                        <Button small kind="ghost" title={t('remind')} icon={<BellRing size={16} color={c.primary} />} onPress={() => remind(d)} />
-                      )}
-                      <Button
-                        small
-                        kind={mine ? 'primary' : 'secondary'}
-                        title={t('record')}
-                        onPress={() => router.push(`/group/${trip.id}/settle?from=${encodeURIComponent(d.from.id)}&to=${encodeURIComponent(d.to.id)}&amount=${d.amount.toFixed(2)}`)}
-                      />
-                    </Row>
-                  </View>
+                    </View>
+                    {d.to.id === meId && (
+                      <IconButton label={t('remind')} tone="soft" size={36} icon={<BellRing size={17} color={c.primary} />} onPress={() => remind(d)} />
+                    )}
+                    <Button
+                      small
+                      kind={mine ? 'primary' : 'secondary'}
+                      title={t('record')}
+                      onPress={() => router.push(`/group/${trip.id}/settle?from=${encodeURIComponent(d.from.id)}&to=${encodeURIComponent(d.to.id)}&amount=${d.amount.toFixed(2)}`)}
+                    />
+                  </Row>
                 </View>
               );
             })}
@@ -95,7 +91,11 @@ export function BalancesTab({ trip, bal, debts, meId }: { trip: Trip; bal: Recor
                       {name(p.id, p.name)}
                     </Txt>
                     <Txt v="caption" color={Math.abs(v) < 0.01 ? c.text2 : v > 0 ? c.green : c.red}>
-                      {Math.abs(v) < 0.01 ? t('is_settled') : v > 0 ? t('gets_back', { amount: money(v, base) }) : t('owes_amount', { amount: money(-v, base) })}
+                      {(() => {
+                        const you = p.id === meId;
+                        if (Math.abs(v) < 0.01) return t(you ? 'you_are_settled' : 'is_settled');
+                        return v > 0 ? t(you ? 'you_get_back' : 'gets_back', { amount: money(v, base) }) : t(you ? 'you_owe_amount' : 'owes_amount', { amount: money(-v, base) });
+                      })()}
                     </Txt>
                   </View>
                   <BalanceBar v={v} max={Math.max(...Object.values(bal).map(Math.abs), 1)} />

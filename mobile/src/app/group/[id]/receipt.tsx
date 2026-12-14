@@ -3,7 +3,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { AlertTriangle, Camera, CheckCircle2, ImageIcon, PenLine, Plus, Trash2, Users } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, ScrollView, TextInput, View } from 'react-native';
 import DocumentScanner from 'react-native-document-scanner-plugin';
 import { recognize } from 'receipt-ocr';
 
@@ -11,7 +11,7 @@ import { saveExpense } from '@/lib/actions';
 import { meIn } from '@/lib/balances';
 import { currencyDecimals } from '@/lib/currency';
 import { showError } from '@/lib/errors';
-import { money, parseAmount } from '@/lib/format';
+import { cleanAmountInput, money, parseAmount } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { uuid } from '@/lib/model';
 import { parseFromLines } from '@/lib/receipt/parse';
@@ -21,7 +21,7 @@ import { radius, useTheme } from '@/lib/theme';
 import type { Expense, ReceiptItem, Trip } from '@/lib/types';
 import { CurrencyPicker, CurrencyPill } from '@/ui/CurrencyPicker';
 import { DateField } from '@/ui/DateField';
-import { Avatar, Button, Card, Divider, Empty, Field, Header, IconButton, Row, Section, Tap, Txt, haptic } from '@/ui/kit';
+import { Avatar, BottomBar, Button, Card, Divider, Empty, Field, Header, IconButton, Row, Section, Tap, Txt, haptic } from '@/ui/kit';
 
 type Stage = 'pick' | 'reading' | 'review';
 
@@ -248,9 +248,9 @@ function Review({
   const assignAll = (pid: string) => setDraft((d) => ({ ...d, items: d.items.map((i) => ({ ...i, assignees: [pid] })) }));
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
       <Header title={t('receipt_review')} close />
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 140 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
+      <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: 16, paddingBottom: 140 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
         {failed && (
           <Card style={{ backgroundColor: c.redSoft, marginBottom: 12 }}>
             <Row>
@@ -396,11 +396,11 @@ function Review({
           </ScrollView>
         </Section>
       </ScrollView>
-      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 16, paddingBottom: 30, backgroundColor: c.bg }}>
+      <BottomBar>
         <Button title={`${t('receipt_continue')} · ${money(result.total, cur)}`} onPress={onSave} loading={busy} disabled={result.total <= 0} />
-      </View>
+      </BottomBar>
       {pickerEl}
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -410,7 +410,8 @@ function PriceInput({ value, onChange }: { value: number; onChange: (v: number) 
   return (
     <TextInput
       value={text}
-      onChangeText={(v) => {
+      onChangeText={(raw) => {
+        const v = cleanAmountInput(raw);
         setText(v);
         onChange(parseAmount(v));
       }}
@@ -442,7 +443,7 @@ function ExtraRow({ label, value, onChange }: { label: string; value: string; on
       </Txt>
       <TextInput
         value={value}
-        onChangeText={onChange}
+        onChangeText={(v) => onChange(cleanAmountInput(v))}
         placeholder="0.00"
         placeholderTextColor={c.text3}
         keyboardType="decimal-pad"

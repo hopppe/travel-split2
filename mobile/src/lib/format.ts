@@ -27,6 +27,11 @@ export function money(amount: number, code: string, opts?: { sign?: boolean; abs
 export const plain = (amount: number, code: string) => nf(currencyDecimals(code)).format(amount);
 
 /** Parse user-entered amounts: Arabic-Indic digits, comma decimals, thousands separators. */
+/** Keep only characters a number can contain (Latin/Arabic/Persian digits and separators). */
+export function cleanAmountInput(input: string): string {
+  return input.replace(/[^\d٠-٩۰-۹.,٫٬]/g, '');
+}
+
 export function parseAmount(input: string): number {
   if (!input) return 0;
   let s = input

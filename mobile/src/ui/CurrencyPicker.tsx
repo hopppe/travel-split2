@@ -20,7 +20,7 @@ export function CurrencyPill({ code, onPress }: { code: string; onPress: () => v
   );
 }
 
-export function CurrencyPicker({ visible, value, onClose, onPick, recent = [] }: { visible: boolean; value: string; onClose: () => void; onPick: (code: string) => void; recent?: string[] }) {
+export function CurrencyPicker({ visible, value, onClose, onPick, recent = [], title }: { visible: boolean; value: string; onClose: () => void; onPick: (code: string) => void; recent?: string[]; title?: string }) {
   const { c } = useTheme();
   const { t } = useT();
   const insets = useSafeAreaInsets();
@@ -37,7 +37,7 @@ export function CurrencyPicker({ visible, value, onClose, onPick, recent = [] }:
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: 16 }}>
         <Row style={{ paddingHorizontal: 16, justifyContent: 'space-between', marginBottom: 12 }}>
-          <Txt v="h2">{t('group_currency')}</Txt>
+          <Txt v="h2">{title ?? t('currency')}</Txt>
           <Tap onPress={onClose}>
             <Txt v="bodyStrong" color={c.primary}>
               {t('done')}

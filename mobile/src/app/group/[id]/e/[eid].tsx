@@ -6,7 +6,7 @@ import { deleteExpense } from '@/lib/actions';
 import { baseFactor, meIn } from '@/lib/balances';
 import { confirm, showError } from '@/lib/errors';
 import { longDate, money } from '@/lib/format';
-import { t as tt, useT, type TKey } from '@/lib/i18n';
+import { useT, type TKey } from '@/lib/i18n';
 import { useApp, useTrip } from '@/lib/store';
 import { CATEGORY_META, useTheme } from '@/lib/theme';
 import { isPayment } from '@/lib/types';
@@ -67,13 +67,13 @@ export default function ExpenseDetail() {
             <Txt style={{ fontSize: 34 }}>{pay ? '💸' : meta.emoji}</Txt>
           </View>
           <Txt v="h2" center>
-            {pay ? tt('payment_row', { from: nameOf(e.paidBy.id, e.paidBy.name), to: e.shares[0] ? nameOf(e.shares[0].user.id, e.shares[0].user.name) : '' }) : e.title}
+            {pay ? t('payment_row', { from: nameOf(e.paidBy.id, e.paidBy.name), to: e.shares[0] ? nameOf(e.shares[0].user.id, e.shares[0].user.name) : '' }) : e.title}
           </Txt>
           <Txt v="hero">{money(e.amount, cur)}</Txt>
           {cur !== trip.baseCurrencyCode && <Txt v="caption">≈ {money(e.amount * baseFactor(e, trip.baseCurrencyCode), trip.baseCurrencyCode)}</Txt>}
           <Txt v="sub">
             {longDate(e.date, lang)}
-            {!pay ? ` · ${tt(`cat_${e.category}` as TKey)}` : ''}
+            {!pay ? ` · ${t(`cat_${e.category}` as TKey)}` : ''}
           </Txt>
         </View>
 

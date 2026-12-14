@@ -96,6 +96,16 @@ async function getLocalizedMessage(userId, key, params = {}) {
   }
 }
 
+/** Fill a template for one language without a database read. */
+function render(language, key, params = {}) {
+  const table = messages[language] || messages.en;
+  let text = table[key] || messages.en[key] || key;
+  for (const [k, v] of Object.entries(params)) text = text.split(`{${k}}`).join(String(v));
+  return text;
+}
+
 module.exports = {
-  getLocalizedMessage
+  getLocalizedMessage,
+  render,
+  messages
 };

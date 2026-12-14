@@ -2,6 +2,7 @@ import { balances, meIn } from './balances';
 import { convert } from './currency';
 import { AppError, createTrip as createTripDoc, findTripByCode, mutateTrip } from './firebase';
 import { newInviteCode, unclaimedId, uuid } from './model';
+import { registerPush } from './session';
 import { useApp } from './store';
 import type { Expense, Member, Trip } from './types';
 
@@ -37,6 +38,7 @@ export async function createGroup(input: { name: string; emoji: string; currency
   // optimistic so the new group shows instantly
   useApp.setState((s) => ({ trips: { ...s.trips, [trip.id]: trip } }));
   await createTripDoc(trip);
+  registerPush().catch((e) => console.warn('[push] register failed', e));
   return trip.id;
 }
 
@@ -147,6 +149,7 @@ export async function joinGroup(trip: Trip, claimId?: string) {
     }
     return t;
   });
+  registerPush().catch((e) => console.warn('[push] register failed', e));
 }
 
 // ---------- expenses ----------

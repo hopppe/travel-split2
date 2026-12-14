@@ -16,7 +16,6 @@ import {
   getMessaging,
   getToken,
   onTokenRefresh,
-  registerDeviceForRemoteMessages,
   requestPermission,
 } from '@react-native-firebase/messaging';
 import { PermissionsAndroid, Platform } from 'react-native';
@@ -52,7 +51,8 @@ export function startSession() {
     listenTrips(user.uid);
     await recoverProfile(user);
     useApp.setState({ ready: true });
-    registerPush().catch((e) => console.warn('[push] register failed', e));
+    // Ask for push only once the user is set up and in a group, never on first launch.
+    if (useApp.getState().profile && Object.keys(useApp.getState().trips).length) registerPush().catch((e) => console.warn('[push] register failed', e));
   });
 }
 
@@ -209,30 +209,41 @@ export async function deleteAccount() {
 
 // ---------- push ----------
 
-export async function registerPush() {
+let pushFor: string | null = null;
+let tokenUnsub: (() => void) | null = null;
+
+/** Ask for notification permission and store the FCM token. Runs once per signed-in user unless forced. */
+export async function registerPush(force = false) {
   const { uid, settings } = useApp.getState();
   if (!uid || !settings.notifications) return;
-  const m = getMessaging();
-  if (Platform.OS === 'android' && Number(Platform.Version) >= 33) {
-    const r = await PermissionsAndroid.request('android.permission.POST_NOTIFICATIONS' as any);
-    if (r !== PermissionsAndroid.RESULTS.GRANTED) return;
-  } else if (Platform.OS === 'ios') {
-    const status = await requestPermission(m);
-    if (status !== AuthorizationStatus.AUTHORIZED && status !== AuthorizationStatus.PROVISIONAL) return;
-    await registerDeviceForRemoteMessages(m).catch(() => {});
+  if (pushFor === uid && !force) return;
+  pushFor = uid;
+  try {
+    const m = getMessaging();
+    if (Platform.OS === 'android' && Number(Platform.Version) >= 33) {
+      const r = await PermissionsAndroid.request('android.permission.POST_NOTIFICATIONS' as any);
+      if (r !== PermissionsAndroid.RESULTS.GRANTED) return;
+    } else if (Platform.OS === 'ios') {
+      const status = await requestPermission(m);
+      if (status !== AuthorizationStatus.AUTHORIZED && status !== AuthorizationStatus.PROVISIONAL) return;
+    }
+    const token = await getToken(m);
+    await saveUserDoc(uid, { fcmToken: token, language: currentLanguage(), notificationsEnabled: true });
+    tokenUnsub?.();
+    tokenUnsub = onTokenRefresh(m, (t: string) => {
+      const u = useApp.getState().uid;
+      if (u) saveUserDoc(u, { fcmToken: t }).catch((e) => console.warn('[push] token refresh save failed', e));
+    });
+  } catch (e) {
+    pushFor = null; // allow a retry next time
+    throw e;
   }
-  const token = await getToken(m);
-  await saveUserDoc(uid, { fcmToken: token, language: currentLanguage(), notificationsEnabled: true });
-  onTokenRefresh(m, (t: string) => {
-    const u = useApp.getState().uid;
-    if (u) saveUserDoc(u, { fcmToken: t }).catch(() => {});
-  });
 }
 
 export async function setNotifications(on: boolean) {
   const { uid, setSettings } = useApp.getState();
   setSettings({ notifications: on });
   if (!uid) return;
-  if (on) await registerPush();
+  if (on) await registerPush(true);
   else await saveUserDoc(uid, { notificationsEnabled: false });
 }

@@ -1,236 +1,171 @@
-const functions = require('firebase-functions');
+const functions = require('firebase-functions/v1');
 const admin = require('firebase-admin');
+const { render } = require('./utils/localization');
 
-// Import notification handlers
-const {
-  handleExpenseAdded,
-  handleExpenseUpdated,
-  handleExpenseDeleted,
-  handlePaymentRecorded
-} = require('./notifications/expenseNotifications');
-
-const {
-  handleParticipantJoined,
-  handleParticipantLeft,
-  handleParticipantClaimed,
-  handleParticipantAdded
-} = require('./notifications/participantNotifications');
-
-const {
-  handleBalanceSettled
-} = require('./notifications/balanceNotifications');
-
-// Initialize Firebase Admin
 admin.initializeApp();
 
 /**
- * Main Cloud Function - Triggers when a trip document changes
- * Detects what changed and sends appropriate notifications
+ * Push notifications for group activity. Triggers on every trip update and
+ * notifies the people involved, each in their own language.
  */
 exports.onTripChanged = functions.firestore
   .document('trips/{tripId}')
   .onUpdate(async (change, context) => {
-    const before = change.before.data();
-    const after = change.after.data();
+    const before = change.before.data() || {};
+    const after = change.after.data() || {};
     const tripId = context.params.tripId;
+    const trip = { name: after.name || '', participants: after.participants || [] };
+    const jobs = [];
 
-    console.log(`Trip ${tripId} changed, analyzing...`);
+    const bExp = new Map((before.expenses || []).map((e) => [e.id, e]));
+    const aExp = new Map((after.expenses || []).map((e) => [e.id, e]));
 
-    try {
-      // Detect expense changes
-      const expensesAdded = detectExpensesAdded(before.expenses, after.expenses);
-      const expensesUpdated = detectExpensesUpdated(before.expenses, after.expenses);
-      const expensesDeleted = detectExpensesDeleted(before.expenses, after.expenses);
-
-      // Detect participant changes
-      const participantsAdded = detectParticipantsAdded(before.participants, after.participants);
-      const participantsLeft = detectParticipantsLeft(before.participants, after.participants);
-      const participantsClaimed = detectParticipantsClaimed(before.participants, after.participants);
-
-      // Detect balance changes
-      const balancesSettled = detectBalancesSettled(before, after);
-
-      // Send notifications based on changes
-      const promises = [];
-
-      if (expensesAdded.length > 0) {
-        console.log(`Detected ${expensesAdded.length} new expense(s)`);
-        promises.push(...expensesAdded.map(expense =>
-          handleExpenseAdded(expense, after, tripId)
-        ));
-      }
-
-      if (expensesUpdated.length > 0) {
-        console.log(`Detected ${expensesUpdated.length} updated expense(s)`);
-        promises.push(...expensesUpdated.map(expense =>
-          handleExpenseUpdated(expense, after, tripId)
-        ));
-      }
-
-      if (expensesDeleted.length > 0) {
-        console.log(`Detected ${expensesDeleted.length} deleted expense(s)`);
-        promises.push(...expensesDeleted.map(expense =>
-          handleExpenseDeleted(expense, after, tripId)
-        ));
-      }
-
-      if (participantsAdded.length > 0) {
-        console.log(`Detected ${participantsAdded.length} new participant(s)`);
-        promises.push(...participantsAdded.map(participant =>
-          handleParticipantJoined(participant, after, tripId)
-        ));
-      }
-
-      if (participantsLeft.length > 0) {
-        console.log(`Detected ${participantsLeft.length} participant(s) left`);
-        promises.push(...participantsLeft.map(participant =>
-          handleParticipantLeft(participant, after, tripId)
-        ));
-      }
-
-      if (participantsClaimed.length > 0) {
-        console.log(`Detected ${participantsClaimed.length} participant(s) claimed`);
-        promises.push(...participantsClaimed.map(participant =>
-          handleParticipantClaimed(participant, after, tripId)
-        ));
-      }
-
-      if (balancesSettled.length > 0) {
-        console.log(`Detected ${balancesSettled.length} balance(s) settled`);
-        promises.push(...balancesSettled.map(userId =>
-          handleBalanceSettled(userId, after, tripId)
-        ));
-      }
-
-      // Wait for all notifications to be sent
-      await Promise.all(promises);
-      console.log(`Successfully processed ${promises.length} notification(s) for trip ${tripId}`);
-
-    } catch (error) {
-      console.error('Error processing trip changes:', error);
-      throw error;
+    for (const [id, e] of aExp) {
+      const prev = bExp.get(id);
+      if (!prev) jobs.push(onExpenseAdded(e, trip, tripId));
+      else if (changed(prev, e)) jobs.push(onExpenseUpdated(e, trip, tripId));
     }
+    for (const [id, e] of bExp) if (!aExp.has(id)) jobs.push(onExpenseDeleted(e, trip, tripId));
+
+    const bPart = new Map((before.participants || []).map((p) => [p.id, p]));
+    const aPart = new Map((after.participants || []).map((p) => [p.id, p]));
+    for (const [id, p] of aPart) {
+      const prev = bPart.get(id);
+      const joinedNew = !prev && p.isClaimed !== false;
+      const claimed = prev && prev.isClaimed === false && p.isClaimed !== false && p.claimedByUserId;
+      if (joinedNew || claimed) {
+        const actor = uidOf(p);
+        jobs.push(
+          notify(trip.participants, actor, (lang) => ({
+            title: render(lang, 'notification_participant_joined_title'),
+            body: render(lang, 'notification_participant_joined_body', { name: p.name, trip: trip.name }),
+          }), { type: 'participant_joined', tripId })
+        );
+      }
+    }
+    for (const [id, p] of bPart) {
+      if (!aPart.has(id) && p.isClaimed !== false) {
+        jobs.push(
+          notify(trip.participants, uidOf(p), (lang) => ({
+            title: render(lang, 'notification_participant_left_title'),
+            body: render(lang, 'notification_participant_left_body', { name: p.name, trip: trip.name }),
+          }), { type: 'participant_left', tripId })
+        );
+      }
+    }
+
+    const results = await Promise.allSettled(jobs);
+    results.filter((r) => r.status === 'rejected').forEach((r) => console.error('notification failed', r.reason));
   });
 
-/**
- * Helper function to detect new expenses
- */
-function detectExpensesAdded(beforeExpenses, afterExpenses) {
-  const beforeIds = new Set(beforeExpenses.map(e => e.id));
-  return afterExpenses.filter(e => !beforeIds.has(e.id));
-}
+// ---------- events ----------
 
-/**
- * Helper function to detect updated expenses
- */
-function detectExpensesUpdated(beforeExpenses, afterExpenses) {
-  const beforeMap = new Map(beforeExpenses.map(e => [e.id, e]));
-  const updated = [];
-
-  for (const afterExpense of afterExpenses) {
-    const beforeExpense = beforeMap.get(afterExpense.id);
-    if (beforeExpense && hasExpenseChanged(beforeExpense, afterExpense)) {
-      updated.push(afterExpense);
-    }
+function onExpenseAdded(e, trip, tripId) {
+  const actor = uidOf(e.addedBy || e.paidBy);
+  if (e.description === 'Payment') {
+    const to = e.shares && e.shares[0] && e.shares[0].user;
+    if (!to) return null;
+    return notify([member(trip, to)], actor, (lang) => ({
+      title: render(lang, 'notification_payment_received_title'),
+      body: render(lang, 'notification_payment_received_body', { name: nameOf(trip, e.paidBy), amount: fmt(e.amount, e.currencyCode), trip: trip.name }),
+    }), { type: 'payment_received', tripId, expenseId: e.id });
   }
+  const who = nameOf(trip, e.addedBy || e.paidBy);
+  return notify(involved(trip, e), actor, (lang) => ({
+    title: render(lang, 'notification_expense_added_title'),
+    body: render(lang, 'notification_expense_added_body', { name: who, title: e.title, amount: fmt(e.amount, e.currencyCode), trip: trip.name }),
+  }), { type: 'expense_added', tripId, expenseId: e.id });
+}
 
-  return updated;
+function onExpenseUpdated(e, trip, tripId) {
+  if (e.description === 'Payment') return null;
+  return notify(involved(trip, e), uidOf(e.addedBy), (lang) => ({
+    title: render(lang, 'notification_expense_updated_title'),
+    body: render(lang, 'notification_expense_updated_body', { title: e.title, amount: fmt(e.amount, e.currencyCode), trip: trip.name }),
+  }), { type: 'expense_updated', tripId, expenseId: e.id });
+}
+
+function onExpenseDeleted(e, trip, tripId) {
+  if (e.description === 'Payment') return null;
+  return notify(involved(trip, e), null, (lang) => ({
+    title: render(lang, 'notification_expense_deleted_title'),
+    body: render(lang, 'notification_expense_deleted_body', { title: e.title, trip: trip.name }),
+  }), { type: 'expense_deleted', tripId });
+}
+
+// ---------- helpers ----------
+
+function changed(a, b) {
+  return a.title !== b.title || a.amount !== b.amount || (a.paidBy && a.paidBy.id) !== (b.paidBy && b.paidBy.id) || JSON.stringify(a.shares) !== JSON.stringify(b.shares);
+}
+
+/** Expenses embed a copy of each member; the trip's participant list has the current claim state. */
+function member(trip, m) {
+  return (m && trip.participants.find((p) => p.id === m.id)) || m;
+}
+
+function nameOf(trip, m) {
+  const x = member(trip, m);
+  return (x && x.name) || '';
+}
+
+/** The Firebase uid behind a participant entry, or null for an unclaimed placeholder. */
+function uidOf(m) {
+  if (!m) return null;
+  if (m.claimedByUserId) return m.claimedByUserId;
+  if (typeof m.id === 'string' && !m.id.startsWith('unclaimed_') && m.isClaimed !== false) return m.id;
+  return null;
+}
+
+function involved(trip, e) {
+  const list = [e.paidBy, ...(e.shares || []).map((s) => s.user)].map((m) => member(trip, m));
+  return list;
+}
+
+const SYMBOLS = { USD: '$', EUR: '€', GBP: '£', JPY: '¥', INR: '₹', KRW: '₩', TRY: '₺', ILS: '₪' };
+function fmt(amount, code) {
+  const c = code || 'USD';
+  const n = Number(amount || 0).toFixed(['JPY', 'KRW', 'IDR', 'VND'].includes(c) ? 0 : 2);
+  return SYMBOLS[c] ? `${SYMBOLS[c]}${n}` : `${n} ${c}`;
 }
 
 /**
- * Helper function to detect deleted expenses
+ * Send to the uids behind `members` (skipping `actorUid` and placeholders),
+ * grouped by language. Stale tokens are removed.
  */
-function detectExpensesDeleted(beforeExpenses, afterExpenses) {
-  const afterIds = new Set(afterExpenses.map(e => e.id));
-  return beforeExpenses.filter(e => !afterIds.has(e.id));
-}
-
-/**
- * Helper function to check if expense changed
- */
-function hasExpenseChanged(before, after) {
-  return before.title !== after.title ||
-         before.amount !== after.amount ||
-         before.paidBy.id !== after.paidBy.id ||
-         JSON.stringify(before.shares) !== JSON.stringify(after.shares);
-}
-
-/**
- * Helper function to detect new participants
- */
-function detectParticipantsAdded(beforeParticipants, afterParticipants) {
-  const beforeIds = new Set(beforeParticipants.map(p => p.id));
-  return afterParticipants.filter(p => !beforeIds.has(p.id));
-}
-
-/**
- * Helper function to detect participants who left
- */
-function detectParticipantsLeft(beforeParticipants, afterParticipants) {
-  const afterIds = new Set(afterParticipants.map(p => p.id));
-  return beforeParticipants.filter(p => !afterIds.has(p.id));
-}
-
-/**
- * Helper function to detect claimed participants
- */
-function detectParticipantsClaimed(beforeParticipants, afterParticipants) {
-  const beforeMap = new Map(beforeParticipants.map(p => [p.id, p]));
-  const claimed = [];
-
-  for (const afterParticipant of afterParticipants) {
-    const beforeParticipant = beforeMap.get(afterParticipant.id);
-    if (beforeParticipant &&
-        !beforeParticipant.isClaimed &&
-        afterParticipant.isClaimed) {
-      claimed.push(afterParticipant);
-    }
+async function notify(members, actorUid, build, data) {
+  const uids = [...new Set(members.map(uidOf).filter((u) => u && u !== actorUid))];
+  if (!uids.length) return;
+  const db = admin.firestore();
+  const docs = await db.getAll(...uids.map((u) => db.collection('users').doc(u)));
+  const byLang = {};
+  for (const d of docs) {
+    if (!d.exists) continue;
+    const u = d.data();
+    if (u.notificationsEnabled === false || !u.fcmToken) continue;
+    const lang = u.language === 'ar' ? 'ar' : 'en';
+    (byLang[lang] = byLang[lang] || []).push({ uid: d.id, token: u.fcmToken });
   }
-
-  return claimed;
+  const payloadData = Object.fromEntries(Object.entries(data || {}).map(([k, v]) => [k, String(v)]));
+  for (const [lang, targets] of Object.entries(byLang)) {
+    const { title, body } = build(lang);
+    const res = await admin.messaging().sendEachForMulticast({
+      tokens: targets.map((t) => t.token),
+      notification: { title, body },
+      data: payloadData,
+      apns: { payload: { aps: { sound: 'default' } } },
+      android: { priority: 'high', notification: { sound: 'default' } },
+    });
+    res.responses.forEach((r, i) => {
+      if (r.success) return;
+      const code = r.error && r.error.code;
+      console.warn('send failed', targets[i].uid, code);
+      if (code === 'messaging/registration-token-not-registered' || code === 'messaging/invalid-registration-token') {
+        db.collection('users').doc(targets[i].uid).update({ fcmToken: admin.firestore.FieldValue.delete() }).catch(() => {});
+      }
+    });
+  }
 }
 
-/**
- * Helper function to detect settled balances
- * Returns array of user IDs whose balance reached zero
- */
-function detectBalancesSettled(before, after) {
-  const beforeBalances = calculateAllBalances(before);
-  const afterBalances = calculateAllBalances(after);
-  const settled = [];
-
-  for (const [userId, afterBalance] of Object.entries(afterBalances)) {
-    const beforeBalance = beforeBalances[userId] || 0;
-    // Check if balance was non-zero and is now zero
-    if (Math.abs(beforeBalance) > 0.01 && Math.abs(afterBalance) < 0.01) {
-      settled.push(userId);
-    }
-  }
-
-  return settled;
-}
-
-/**
- * Calculate balances for all participants
- */
-function calculateAllBalances(trip) {
-  const balances = {};
-
-  // Initialize balances
-  for (const participant of trip.participants) {
-    balances[participant.id] = 0;
-  }
-
-  // Calculate from expenses
-  for (const expense of trip.expenses) {
-    // Payer gets credited
-    balances[expense.paidBy.id] = (balances[expense.paidBy.id] || 0) + expense.amount;
-
-    // Shares get debited
-    for (const share of expense.shares) {
-      balances[share.user.id] = (balances[share.user.id] || 0) - share.amount;
-    }
-  }
-
-  return balances;
-}
+// exported for tests
+exports._test = { uidOf, fmt, involved };

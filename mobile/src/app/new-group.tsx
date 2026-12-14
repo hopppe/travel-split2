@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { Plus, X } from 'lucide-react-native';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 
 import { createGroup } from '@/lib/actions';
 import { currencyInfo } from '@/lib/currency';
@@ -24,8 +24,8 @@ export default function NewGroup() {
   const [people, setPeople] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
 
-  const addPerson = () => {
-    const n = person.trim();
+  const addPerson = (text?: string) => {
+    const n = (text ?? person).trim();
     if (!n) return;
     haptic.light();
     setPeople((p) => [...p, n]);
@@ -49,9 +49,9 @@ export default function NewGroup() {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
       <Header title={t('new_group_title')} close />
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+      <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
         <Row gap={12} style={{ alignItems: 'flex-end' }}>
           <View style={{ width: 64, height: 64, borderRadius: 20, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' }}>
             <Txt style={{ fontSize: 34 }}>{emoji}</Txt>
@@ -117,13 +117,13 @@ export default function NewGroup() {
               placeholder={t('group_person_placeholder')}
               value={person}
               onChangeText={setPerson}
-              onSubmitEditing={addPerson}
+              onSubmitEditing={(e) => addPerson(e.nativeEvent.text)}
               returnKeyType="done"
               submitBehavior="submit"
               autoCapitalize="words"
               maxLength={40}
             />
-            <IconButton label={t('add')} tone="primary" size={52} icon={<Plus size={22} color="#fff" />} onPress={addPerson} />
+            <IconButton label={t('add')} tone="primary" size={52} icon={<Plus size={22} color="#fff" />} onPress={() => addPerson()} />
           </Row>
           <View style={{ gap: 8, marginTop: 10 }}>
             {people.map((p, i) => (
@@ -142,7 +142,7 @@ export default function NewGroup() {
 
         <Button title={t('group_create')} onPress={create} disabled={!name.trim()} loading={busy} style={{ marginTop: 28 }} />
       </ScrollView>
-      <CurrencyPicker visible={pick} value={currency} onClose={() => setPick(false)} onPick={setCurrency} recent={['USD', 'EUR', 'SAR', 'GBP', 'AED']} />
-    </KeyboardAvoidingView>
+      <CurrencyPicker title={t('group_currency')} visible={pick} value={currency} onClose={() => setPick(false)} onPick={setCurrency} recent={['USD', 'EUR', 'SAR', 'GBP', 'AED']} />
+    </View>
   );
 }

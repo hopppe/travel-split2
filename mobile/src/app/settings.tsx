@@ -13,7 +13,7 @@ import { deleteAccount, logOut, saveName, setNotifications } from '@/lib/session
 import { type Settings, useApp } from '@/lib/store';
 import { useTheme } from '@/lib/theme';
 import { CurrencyPicker } from '@/ui/CurrencyPicker';
-import { Card, Divider, Field, Header, ListRow, Screen, Section, Segmented, Txt } from '@/ui/kit';
+import { Card, Divider, Field, Header, ListRow, Row, Screen, Section, Segmented, Txt } from '@/ui/kit';
 
 export default function SettingsScreen() {
   const { c } = useTheme();
@@ -58,7 +58,7 @@ export default function SettingsScreen() {
       <Header title={t('settings_title')} />
       <Screen>
         <Section title={t('settings_profile')} style={{ marginTop: 4 }}>
-          <Field label={t('settings_name')} value={name} onChangeText={setName} onBlur={commitName} onSubmitEditing={commitName} returnKeyType="done" maxLength={40} prefix={<UserRound size={18} color={c.text3} />} />
+          <Field accessibilityLabel={t('settings_name')} placeholder={t('settings_name')} value={name} onChangeText={setName} onBlur={commitName} onSubmitEditing={commitName} returnKeyType="done" maxLength={40} prefix={<UserRound size={18} color={c.text3} />} />
         </Section>
 
         <Section title={t('settings_account')}>
@@ -83,9 +83,12 @@ export default function SettingsScreen() {
         <Section title={t('settings_preferences')}>
           <Card style={{ gap: 16 }}>
             <View style={{ gap: 8 }}>
-              <Txt v="sub" style={{ fontWeight: '700' }}>
-                <Globe size={14} color={c.text2} /> {t('settings_language')}
-              </Txt>
+              <Row gap={6}>
+                <Globe size={14} color={c.text2} />
+                <Txt v="sub" style={{ fontWeight: '700' }}>
+                  {t('settings_language')}
+                </Txt>
+              </Row>
               <Segmented<Settings['language']>
                 value={settings.language}
                 onChange={setLang}
@@ -97,9 +100,12 @@ export default function SettingsScreen() {
               />
             </View>
             <View style={{ gap: 8 }}>
-              <Txt v="sub" style={{ fontWeight: '700' }}>
-                <Moon size={14} color={c.text2} /> {t('settings_theme')}
-              </Txt>
+              <Row gap={6}>
+                <Moon size={14} color={c.text2} />
+                <Txt v="sub" style={{ fontWeight: '700' }}>
+                  {t('settings_theme')}
+                </Txt>
+              </Row>
               <Segmented<Settings['theme']>
                 value={settings.theme}
                 onChange={(v) => setSettings({ theme: v })}
@@ -137,7 +143,7 @@ export default function SettingsScreen() {
             <Divider inset={52} />
             <ListRow title={t('settings_feedback')} left={<MessageSquare size={20} color={c.primary} />} onPress={() => Linking.openURL('mailto:support@ingenuitylabs.net?subject=EquiSplit%20feedback').catch(() => Alert.alert('support@ingenuitylabs.net'))} />
             <Divider inset={52} />
-            <ListRow title={t('settings_privacy')} left={<Shield size={20} color={c.primary} />} onPress={() => Linking.openURL('https://equisplit.ingenuitylabs.net/privacy')} />
+            <ListRow title={t('settings_privacy')} left={<Shield size={20} color={c.primary} />} onPress={() => Linking.openURL('https://www.ingenuitylabs.net/equisplit/privacy')} />
           </Card>
         </Section>
 
@@ -154,7 +160,7 @@ export default function SettingsScreen() {
           {!!rates && <Txt v="caption">{t('settings_rates_updated', { date: shortDate(new Date(rates), lang) })}</Txt>}
         </View>
       </Screen>
-      <CurrencyPicker visible={pick} value={settings.defaultCurrency} onClose={() => setPick(false)} onPick={(code) => setSettings({ defaultCurrency: code })} />
+      <CurrencyPicker title={t('settings_default_currency')} visible={pick} value={settings.defaultCurrency} onClose={() => setPick(false)} onPick={(code) => setSettings({ defaultCurrency: code })} />
     </View>
   );
 }
