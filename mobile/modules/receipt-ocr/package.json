@@ -1,0 +1,9 @@
+{
+  "name": "receipt-ocr",
+  "version": "1.0.0",
+  "description": "On-device text recognition with line positions (Apple Vision / ML Kit)",
+  "main": "src/index.ts",
+  "license": "MIT",
+  "author": "Ingenuity Labs",
+  "homepage": "https://equisplit.ingenuitylabs.net"
+}

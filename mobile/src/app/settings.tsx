@@ -1,0 +1,160 @@
+import * as Application from 'expo-application';
+import { router } from 'expo-router';
+import * as StoreReview from 'expo-store-review';
+import { Bell, Coins, Globe, LogOut, Mail, MessageSquare, Moon, Share2, Shield, Star, Trash2, UserRound } from 'lucide-react-native';
+import { useState } from 'react';
+import { Alert, Linking, Share, Switch, View } from 'react-native';
+
+import { currencyInfo, ratesUpdatedAt } from '@/lib/currency';
+import { confirm, showError } from '@/lib/errors';
+import { shortDate } from '@/lib/format';
+import { applyLanguage, useT } from '@/lib/i18n';
+import { deleteAccount, logOut, saveName, setNotifications } from '@/lib/session';
+import { type Settings, useApp } from '@/lib/store';
+import { useTheme } from '@/lib/theme';
+import { CurrencyPicker } from '@/ui/CurrencyPicker';
+import { Card, Divider, Field, Header, ListRow, Screen, Section, Segmented, Txt } from '@/ui/kit';
+
+export default function SettingsScreen() {
+  const { c } = useTheme();
+  const { t, lang } = useT();
+  const profile = useApp((s) => s.profile);
+  const settings = useApp((s) => s.settings);
+  const setSettings = useApp((s) => s.setSettings);
+  const isAnonymous = useApp((s) => s.isAnonymous);
+  const [name, setName] = useState(profile?.name ?? '');
+  const [pick, setPick] = useState(false);
+
+  const commitName = () => {
+    if (name.trim() && name.trim() !== profile?.name) saveName(name);
+  };
+
+  const signOut = () => {
+    const go = () => logOut().catch(showError);
+    if (isAnonymous) confirm(t('settings_sign_out'), t('settings_sign_out_guest_warning'), t('settings_sign_out'), go);
+    else go();
+  };
+
+  const del = () =>
+    confirm(t('settings_delete_account'), t('settings_delete_account_body'), t('delete'), async () => {
+      try {
+        await deleteAccount();
+        router.replace('/welcome');
+      } catch (e) {
+        showError(e);
+      }
+    });
+
+  const setLang = (v: Settings['language']) => {
+    setSettings({ language: v });
+    applyLanguage();
+  };
+
+  const rates = ratesUpdatedAt();
+  const version = `${Application.nativeApplicationVersion ?? ''} (${Application.nativeBuildVersion ?? ''})`;
+
+  return (
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <Header title={t('settings_title')} />
+      <Screen>
+        <Section title={t('settings_profile')} style={{ marginTop: 4 }}>
+          <Field label={t('settings_name')} value={name} onChangeText={setName} onBlur={commitName} onSubmitEditing={commitName} returnKeyType="done" maxLength={40} prefix={<UserRound size={18} color={c.text3} />} />
+        </Section>
+
+        <Section title={t('settings_account')}>
+          <Card padded={false}>
+            {isAnonymous ? (
+              <>
+                <View style={{ padding: 16, gap: 4 }}>
+                  <Txt v="bodyStrong">{t('settings_guest')}</Txt>
+                  <Txt v="caption">{t('settings_guest_hint')}</Txt>
+                </View>
+                <Divider />
+                <ListRow title={t('settings_create_account')} left={<Shield size={20} color={c.primary} />} onPress={() => router.push('/account?mode=create')} />
+                <Divider inset={52} />
+                <ListRow title={t('settings_sign_in')} left={<Mail size={20} color={c.primary} />} onPress={() => router.push('/account?mode=signin')} />
+              </>
+            ) : (
+              <ListRow title={t('settings_signed_in_as', { email: profile?.email ?? '' })} left={<Mail size={20} color={c.primary} />} />
+            )}
+          </Card>
+        </Section>
+
+        <Section title={t('settings_preferences')}>
+          <Card style={{ gap: 16 }}>
+            <View style={{ gap: 8 }}>
+              <Txt v="sub" style={{ fontWeight: '700' }}>
+                <Globe size={14} color={c.text2} /> {t('settings_language')}
+              </Txt>
+              <Segmented<Settings['language']>
+                value={settings.language}
+                onChange={setLang}
+                options={[
+                  { value: 'system', label: t('lang_system') },
+                  { value: 'en', label: t('lang_en') },
+                  { value: 'ar', label: t('lang_ar') },
+                ]}
+              />
+            </View>
+            <View style={{ gap: 8 }}>
+              <Txt v="sub" style={{ fontWeight: '700' }}>
+                <Moon size={14} color={c.text2} /> {t('settings_theme')}
+              </Txt>
+              <Segmented<Settings['theme']>
+                value={settings.theme}
+                onChange={(v) => setSettings({ theme: v })}
+                options={[
+                  { value: 'system', label: t('theme_system') },
+                  { value: 'light', label: t('theme_light') },
+                  { value: 'dark', label: t('theme_dark') },
+                ]}
+              />
+            </View>
+          </Card>
+          <Card padded={false} style={{ marginTop: 10 }}>
+            <ListRow
+              title={t('settings_default_currency')}
+              subtitle={`${settings.defaultCurrency} · ${currencyInfo(settings.defaultCurrency).name}`}
+              left={<Coins size={20} color={c.primary} />}
+              onPress={() => setPick(true)}
+            />
+            <Divider inset={52} />
+            <ListRow
+              title={t('settings_notifications')}
+              subtitle={t('settings_notifications_hint')}
+              left={<Bell size={20} color={c.primary} />}
+              right={<Switch value={settings.notifications} onValueChange={(v) => setNotifications(v).catch(showError)} trackColor={{ true: c.primary }} />}
+              chevron={false}
+            />
+          </Card>
+        </Section>
+
+        <Section title={t('settings_about')}>
+          <Card padded={false}>
+            <ListRow title={t('settings_rate')} left={<Star size={20} color={c.amber} />} onPress={() => StoreReview.requestReview().catch(() => {})} />
+            <Divider inset={52} />
+            <ListRow title={t('settings_share_app')} left={<Share2 size={20} color={c.primary} />} onPress={() => Share.share({ message: t('share_app_message') })} />
+            <Divider inset={52} />
+            <ListRow title={t('settings_feedback')} left={<MessageSquare size={20} color={c.primary} />} onPress={() => Linking.openURL('mailto:support@ingenuitylabs.net?subject=EquiSplit%20feedback').catch(() => Alert.alert('support@ingenuitylabs.net'))} />
+            <Divider inset={52} />
+            <ListRow title={t('settings_privacy')} left={<Shield size={20} color={c.primary} />} onPress={() => Linking.openURL('https://equisplit.ingenuitylabs.net/privacy')} />
+          </Card>
+        </Section>
+
+        <Section>
+          <Card padded={false}>
+            <ListRow title={t('settings_sign_out')} left={<LogOut size={20} color={c.red} />} danger onPress={signOut} chevron={false} />
+            <Divider inset={52} />
+            <ListRow title={t('settings_delete_account')} left={<Trash2 size={20} color={c.red} />} danger onPress={del} chevron={false} />
+          </Card>
+        </Section>
+
+        <View style={{ alignItems: 'center', marginTop: 24, gap: 4 }}>
+          <Txt v="caption">{t('settings_version', { v: version })}</Txt>
+          {!!rates && <Txt v="caption">{t('settings_rates_updated', { date: shortDate(new Date(rates), lang) })}</Txt>}
+        </View>
+      </Screen>
+      <CurrencyPicker visible={pick} value={settings.defaultCurrency} onClose={() => setPick(false)} onPick={(code) => setSettings({ defaultCurrency: code })} />
+    </View>
+  );
+}

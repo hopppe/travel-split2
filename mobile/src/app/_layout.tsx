@@ -1,0 +1,94 @@
+import { getInitialNotification, getMessaging, onNotificationOpenedApp } from '@react-native-firebase/messaging';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import * as SystemUI from 'expo-system-ui';
+import { useEffect, useState } from 'react';
+import { I18nManager, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import { applyLanguage, useT } from '@/lib/i18n';
+import { startSession } from '@/lib/session';
+import { loadLocal, useApp } from '@/lib/store';
+import { useTheme } from '@/lib/theme';
+
+SplashScreen.preventAutoHideAsync().catch(() => undefined);
+// Layout direction is controlled per language with the `direction` style below,
+// so the native side never flips on its own.
+I18nManager.allowRTL(false);
+I18nManager.forceRTL(false);
+
+function openFromNotification(msg: any) {
+  const tripId = msg?.data?.tripId;
+  if (typeof tripId === 'string' && tripId) router.push(`/group/${tripId}`);
+}
+
+function Shell() {
+  const ready = useApp((s) => s.ready);
+  const { c, dark } = useTheme();
+  const { rtl } = useT();
+
+  useEffect(() => {
+    SystemUI.setBackgroundColorAsync(c.bg).catch(() => {});
+  }, [c.bg]);
+
+  useEffect(() => {
+    if (ready) SplashScreen.hideAsync().catch(() => undefined);
+  }, [ready]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const m = getMessaging();
+    getInitialNotification(m)
+      .then(openFromNotification)
+      .catch(() => {});
+    return onNotificationOpenedApp(m, openFromNotification);
+  }, [ready]);
+
+  const navTheme = dark
+    ? { ...DarkTheme, colors: { ...DarkTheme.colors, background: c.bg, card: c.bg, primary: c.primary, text: c.text, border: c.line } }
+    : { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: c.bg, card: c.bg, primary: c.primary, text: c.text, border: c.line } };
+
+  if (!ready) return <View style={{ flex: 1, backgroundColor: c.bg }} />;
+  return (
+    <ThemeProvider value={navTheme}>
+      <View style={{ flex: 1, backgroundColor: c.bg, direction: rtl ? 'rtl' : 'ltr' }}>
+        <StatusBar style={dark ? 'light' : 'dark'} />
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>
+          <Stack.Screen name="index" />
+          <Stack.Screen name="welcome" options={{ animation: 'fade' }} />
+          <Stack.Screen name="group/[id]/index" />
+          <Stack.Screen name="new-group" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="join/index" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="join/[code]" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="settings" />
+          <Stack.Screen name="account" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="group/[id]/expense" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="group/[id]/receipt" options={{ presentation: 'modal', gestureEnabled: false }} />
+          <Stack.Screen name="group/[id]/settle" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="group/[id]/invite" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="group/[id]/members" />
+          <Stack.Screen name="group/[id]/edit" />
+          <Stack.Screen name="group/[id]/e/[eid]" />
+        </Stack>
+      </View>
+    </ThemeProvider>
+  );
+}
+
+export default function RootLayout() {
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    loadLocal().then(() => {
+      applyLanguage();
+      setLoaded(true);
+      startSession();
+    });
+  }, []);
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>{loaded ? <Shell /> : null}</SafeAreaProvider>
+    </GestureHandlerRootView>
+  );
+}
