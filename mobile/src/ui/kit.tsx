@@ -258,12 +258,15 @@ export function Header({
 export function Screen({ children, scroll = true, pad = true, bottom }: { children: ReactNode; scroll?: boolean; pad?: boolean; bottom?: ReactNode }) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
+  const kb = useKeyboardHeight();
+  // iOS insets the scroll view itself; on Android leave room under the content for the keyboard.
+  const androidKb = Platform.OS === 'android' ? kb : 0;
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       {scroll ? (
         <ScrollView
           automaticallyAdjustKeyboardInsets
-          contentContainerStyle={{ padding: pad ? 16 : 0, paddingBottom: (bottom ? 110 : 40) + insets.bottom }}
+          contentContainerStyle={{ padding: pad ? 16 : 0, paddingBottom: (bottom ? 110 : 40) + insets.bottom + androidKb }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
           showsVerticalScrollIndicator={false}
@@ -278,13 +281,13 @@ export function Screen({ children, scroll = true, pad = true, bottom }: { childr
   );
 }
 
-/** iOS keyboard height (Android resizes the window itself). */
+/** Keyboard height. Android is edge-to-edge, so the window no longer resizes for the keyboard there either. */
 export function useKeyboardHeight() {
   const [h, setH] = useState(0);
   useEffect(() => {
-    if (Platform.OS !== 'ios') return;
-    const show = Keyboard.addListener('keyboardWillShow', (e) => setH(e.endCoordinates.height));
-    const hide = Keyboard.addListener('keyboardWillHide', () => setH(0));
+    const ios = Platform.OS === 'ios';
+    const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (e) => setH(e.endCoordinates.height));
+    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setH(0));
     return () => {
       show.remove();
       hide.remove();

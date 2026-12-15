@@ -3,7 +3,7 @@ import * as Clipboard from 'expo-clipboard';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { ClipboardPaste, QrCode, X } from 'lucide-react-native';
 import { useRef, useState } from 'react';
-import { KeyboardAvoidingView, Linking, Platform, View } from 'react-native';
+import { KeyboardAvoidingView, Linking, View } from 'react-native';
 
 import { useT } from '@/lib/i18n';
 import { extractCode } from '@/lib/invite';
@@ -47,7 +47,7 @@ export default function Join() {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior="padding">
       <Header title={t('join_title')} close />
       {scanning ? (
         <View style={{ flex: 1, margin: 16, borderRadius: 28, overflow: 'hidden', backgroundColor: '#000' }}>

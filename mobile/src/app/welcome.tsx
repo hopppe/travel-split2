@@ -1,8 +1,8 @@
 import { Image } from 'expo-image';
 import { Redirect, router } from 'expo-router';
 import { Globe2, Link2, ScanLine } from 'lucide-react-native';
-import { useEffect, useRef, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
+import { Keyboard, KeyboardAvoidingView, ScrollView, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -20,7 +20,7 @@ export default function Welcome() {
   const pendingInvite = useApp((s) => s.pendingInvite);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   // Keep the name field and button in view above the keyboard.
   useEffect(() => {
     const sub = Keyboard.addListener('keyboardDidShow', () => scroll.current?.scrollToEnd({ animated: true }));
@@ -48,7 +48,7 @@ export default function Welcome() {
   ];
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior="padding">
       <ScrollView ref={scroll} contentContainerStyle={{ flexGrow: 1, padding: 24, paddingTop: insets.top + 40, paddingBottom: insets.bottom + 24 }} keyboardShouldPersistTaps="handled">
         <Animated.View entering={FadeInDown.duration(500)}>
           <Image source={require('../../assets/images/pie.png')} style={{ width: 84, height: 84 }} contentFit="contain" />
