@@ -3,7 +3,7 @@ import { ArrowRight, BellRing } from 'lucide-react-native';
 import { Share, View } from 'react-native';
 
 import type { Debt } from '@/lib/balances';
-import { shareUrl } from '@/lib/firebase';
+import { shareUrl } from '@/lib/invite';
 import { money } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { useTheme } from '@/lib/theme';

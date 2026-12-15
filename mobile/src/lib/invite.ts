@@ -1,3 +1,5 @@
+export const shareUrl = (code: string) => `https://equisplit.ingenuitylabs.net/join/${code}`;
+
 /** Pull an invite code out of a pasted link, QR payload or raw code. */
 export function extractCode(input: string): string | null {
   const s = input.trim();

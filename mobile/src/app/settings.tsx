@@ -9,7 +9,7 @@ import { currencyInfo, ratesUpdatedAt } from '@/lib/currency';
 import { confirm, showError } from '@/lib/errors';
 import { shortDate } from '@/lib/format';
 import { applyLanguage, useT } from '@/lib/i18n';
-import { deleteAccount, logOut, saveName, setNotifications } from '@/lib/session';
+import { deleteAccount, logOut, saveName, setNotifications, syncLanguage } from '@/lib/session';
 import { type Settings, useApp } from '@/lib/store';
 import { useTheme } from '@/lib/theme';
 import { CurrencyPicker } from '@/ui/CurrencyPicker';
@@ -54,6 +54,7 @@ export default function SettingsScreen() {
 
   const setLang = (v: Settings['language']) => {
     setSettings({ language: v });
+    void syncLanguage(); // notifications arrive in this language
     applyLanguage();
   };
 

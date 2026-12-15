@@ -1,6 +1,6 @@
 import { Alert } from 'react-native';
 
-import { AppError } from './firebase';
+import { AppError } from './api';
 import { t, type TKey } from './i18n';
 
 const MAP: Record<string, TKey> = {
@@ -9,18 +9,15 @@ const MAP: Record<string, TKey> = {
   invalid_code: 'error_invalid_code',
   already_claimed: 'error_already_claimed',
   not_found: 'error_not_found',
-  'firestore/permission-denied': 'error_permission',
-  'firestore/unavailable': 'error_offline',
-  'auth/invalid-email': 'err_email',
-  'auth/weak-password': 'err_password',
-  'auth/wrong-password': 'err_wrong_password',
-  'auth/invalid-credential': 'err_wrong_password',
-  'auth/user-not-found': 'err_wrong_password',
-  'auth/email-already-in-use': 'err_email_in_use',
-  'auth/credential-already-in-use': 'err_email_in_use',
-  'auth/too-many-requests': 'err_too_many',
-  'auth/requires-recent-login': 'err_recent_login',
-  'auth/network-request-failed': 'error_offline',
+  forbidden: 'error_permission',
+  conflict: 'error_generic',
+  server: 'error_server',
+  invalid_email: 'err_email',
+  weak_password: 'err_password',
+  wrong_password: 'err_wrong_password',
+  email_in_use: 'err_email_in_use',
+  reset_unavailable: 'err_reset_unavailable',
+  auth: 'error_permission',
 };
 
 export function errorText(e: unknown): string {

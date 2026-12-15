@@ -1,6 +1,6 @@
 import { balances, meIn } from './balances';
 import { convert } from './currency';
-import { AppError, createTrip as createTripDoc, findTripByCode, mutateTrip } from './firebase';
+import { AppError, createTrip as createTripDoc, findTripByCode, mutateTrip } from './data';
 import { newInviteCode, unclaimedId, uuid } from './model';
 import { registerPush } from './session';
 import { useApp } from './store';

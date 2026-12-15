@@ -1,59 +1,111 @@
-import {
-  EmailAuthProvider,
-  createUserWithEmailAndPassword,
-  deleteUser,
-  getAuth,
-  linkWithCredential,
-  onAuthStateChanged,
-  sendPasswordResetEmail,
-  signInAnonymously,
-  signInWithEmailAndPassword,
-  signOut,
-  updateProfile,
-} from '@react-native-firebase/auth';
-import {
-  AuthorizationStatus,
-  getMessaging,
-  getToken,
-  onTokenRefresh,
-  requestPermission,
-} from '@react-native-firebase/messaging';
-import { PermissionsAndroid, Platform } from 'react-native';
+// Who the user is, and keeping their groups loaded.
+// Accounts live on the EquiSplit API. People updating from the 1.x (Swift) app
+// are recognised by their old Firebase sign-in (iOS only) and keep the same id
+// and groups; everyone else starts as a guest.
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import Constants from 'expo-constants';
+import * as Notifications from 'expo-notifications';
+import { Platform } from 'react-native';
 
+import { AppError, api, getToken, setToken, setUnauthorizedHandler } from './api';
 import { loadRates } from './currency';
-import { deleteUserDoc, mutateTrip, readUserDoc, saveUserDoc, watchTrips } from './firebase';
+import { clearCache, sync, watchTrips } from './data';
 import { currentLanguage } from './i18n';
 import { useApp } from './store';
 import type { Trip } from './types';
 
+interface ApiUser {
+  id: string;
+  name: string;
+  email: string | null;
+  language: string;
+  notifications: boolean;
+  isGuest: boolean;
+}
+
+const USER_KEY = 'session_user_v1';
 let unsubTrips: (() => void) | null = null;
 let started = false;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
-/** Called once at launch: signs in (anonymously if needed) and starts the trip listener. */
+/** Called once at launch. */
 export function startSession() {
   if (started) return;
   started = true;
   loadRates();
-  onAuthStateChanged(getAuth(), async (user: any) => {
-    if (!user) {
-      useApp.setState({ uid: null, trips: {}, tripsLoaded: false });
-      unsubTrips?.();
-      unsubTrips = null;
-      try {
-        await signInAnonymously(getAuth());
-      } catch (e) {
-        console.warn('[auth] anonymous sign-in failed', e);
-        useApp.setState({ ready: true, tripsError: 'auth' });
-      }
+  setUnauthorizedHandler(() => {
+    console.warn('[auth] session rejected; starting over');
+    void resetToFreshAccount();
+  });
+  void boot();
+}
+
+async function boot() {
+  try {
+    const token = await getToken();
+    const cached = await readCachedUser();
+    if (token && cached) {
+      // Signed in before: show the cached groups at once, refresh in the background.
+      await applyUser(cached);
+      useApp.setState({ ready: true });
+      refreshMe().catch((e) => console.warn('[auth] refresh failed', e));
+      legacyResync(cached.id).catch((e) => console.warn('[legacy] resync failed', e));
       return;
     }
-    useApp.setState({ uid: user.uid, isAnonymous: user.isAnonymous });
-    listenTrips(user.uid);
-    await recoverProfile(user);
-    useApp.setState({ ready: true });
-    // Ask for push only once the user is set up and in a group, never on first launch.
-    if (useApp.getState().profile && Object.keys(useApp.getState().trips).length) registerPush().catch((e) => console.warn('[push] register failed', e));
-  });
+    await signInFresh();
+    useApp.setState({ ready: true, tripsError: null });
+  } catch (e) {
+    console.warn('[auth] start failed', e);
+    useApp.setState({ ready: true, tripsLoaded: true, tripsError: e instanceof AppError ? e.code : 'auth' });
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = setTimeout(() => void boot(), 5000); // e.g. first launch while offline
+  }
+}
+
+/** New install or after sign-out: a returning 1.x user (Firebase on this phone) or a new guest. */
+async function signInFresh() {
+  const legacy = await legacyUser();
+  const language = currentLanguage();
+  const name = useApp.getState().profile?.name || undefined;
+  let res: { token: string; user: ApiUser };
+  if (legacy) {
+    const idToken: string = await legacy.getIdToken();
+    res = await api('POST', 'auth/firebase', { idToken, name: name ?? (legacy.displayName || undefined), language }, { auth: false });
+  } else {
+    res = await api('POST', 'auth/guest', { name, language }, { auth: false });
+  }
+  await setToken(res.token);
+  await applyUser(res.user, true);
+  await recoverProfile(res.user, legacy?.displayName);
+}
+
+async function applyUser(u: ApiUser, fresh = false) {
+  await AsyncStorage.setItem(USER_KEY, JSON.stringify(u)).catch(() => {});
+  const { profile, setProfile, uid: prevUid } = useApp.getState();
+  useApp.setState({ uid: u.id, isAnonymous: u.isGuest });
+  if (u.name && (!profile || fresh || profile.name !== u.name || (profile.email || null) !== u.email)) {
+    setProfile({ name: u.name, email: u.email ?? '' });
+  } else if (profile && (profile.email || null) !== u.email) {
+    setProfile({ ...profile, email: u.email ?? '' });
+  }
+  if (prevUid !== u.id || !unsubTrips) listenTrips(u.id);
+}
+
+async function readCachedUser(): Promise<ApiUser | null> {
+  try {
+    const s = await AsyncStorage.getItem(USER_KEY);
+    return s ? JSON.parse(s) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function refreshMe() {
+  const { user } = await api<{ user: ApiUser }>('GET', 'me');
+  await applyUser(user);
+  const local = useApp.getState().profile?.name;
+  if (local && !user.name) await api('PATCH', 'me', { name: local, language: currentLanguage() });
+  if (useApp.getState().profile && Object.keys(useApp.getState().trips).length) await registerPush();
 }
 
 function listenTrips(uid: string) {
@@ -66,179 +118,186 @@ function listenTrips(uid: string) {
       useApp.setState({ trips, tripsLoaded: true, tripsError: null });
     },
     (e) => {
-      console.warn('[trips] listener error', e);
+      console.warn('[trips] sync error', e);
       useApp.setState({ tripsLoaded: true, tripsError: String((e as any)?.code ?? e.message) });
     },
   );
 }
 
-/** Existing users updating from the Swift app keep their Firebase uid (keychain) but not
- *  their locally stored name, so restore it from users/{uid}, the auth profile or a trip. */
-async function recoverProfile(user: any) {
+/** Pull-to-refresh and after joining. */
+export const refreshGroups = () => sync();
+
+/** 1.x users keep their name: from the account, the old Firebase profile, or their entry in a group. */
+async function recoverProfile(u: ApiUser, legacyName?: string | null) {
   const { profile, setProfile } = useApp.getState();
   if (profile?.name) return;
-  const docData = await readUserDoc(user.uid);
-  let name: string = docData?.name && docData.name !== 'User' && docData.name !== 'user' ? docData.name : '';
-  if (!name && user.displayName && user.displayName !== 'user') name = user.displayName;
+  let name = u.name || (legacyName && legacyName !== 'user' ? legacyName : '');
   if (!name) {
-    await new Promise((r) => setTimeout(r, 1200)); // give the trip listener a moment
-    const trips = Object.values(useApp.getState().trips);
-    for (const t of trips) {
-      const me = t.participants.find((p) => p.id === user.uid || p.claimedByUserId === user.uid);
+    await sync().catch(() => {});
+    for (const t of Object.values(useApp.getState().trips)) {
+      const me = t.participants.find((p) => p.id === u.id || p.claimedByUserId === u.id);
       if (me?.name) {
         name = me.name;
         break;
       }
     }
   }
-  if (name) setProfile({ name, email: user.email ?? docData?.email ?? '' });
+  if (name) {
+    setProfile({ name, email: u.email ?? '' });
+    if (!u.name) api('PATCH', 'me', { name }).catch((e) => console.warn('[user] name save failed', e));
+  }
 }
 
 export async function saveName(name: string) {
-  const { uid, profile, setProfile, trips } = useApp.getState();
+  const { uid, profile, setProfile } = useApp.getState();
   const clean = name.trim();
   if (!uid || !clean) return;
-  const isNew = !profile;
-  setProfile({ name: clean, email: profile?.email ?? getAuth().currentUser?.email ?? '' });
-  saveUserDoc(uid, { name: clean, email: profile?.email ?? '', language: currentLanguage() }, isNew).catch((e) =>
-    console.warn('[user] save failed', e),
-  );
-  updateProfile(getAuth().currentUser!, { displayName: clean }).catch(() => {});
-  // Keep my name current in every group
-  for (const t of Object.values(trips)) {
-    const mine = t.participants.find((p) => p.id === uid || p.claimedByUserId === uid);
-    if (mine && mine.name !== clean) {
-      mutateTrip(t.id, t, (tr) => {
-        for (const p of tr.participants) if (p.id === uid || p.claimedByUserId === uid) p.name = clean;
-        return tr;
-      }).catch((e) => console.warn('[trip] rename failed', e));
-    }
-  }
+  setProfile({ name: clean, email: profile?.email ?? '' });
+  // The server renames me in every group.
+  await api('PATCH', 'me', { name: clean, language: currentLanguage() })
+    .then(() => sync())
+    .catch((e) => console.warn('[user] save failed', e));
 }
+
+export const syncLanguage = () => api('PATCH', 'me', { language: currentLanguage() }).catch((e) => console.warn('[user] language save failed', e));
 
 // ---------- accounts ----------
 
-/** Turn the anonymous account into an email account (same uid, nothing to migrate). */
+/** Add an email + password to the current (guest) account. Same id, nothing moves. */
 export async function createAccount(email: string, password: string) {
-  const auth = getAuth();
-  const cred = EmailAuthProvider.credential(email.trim(), password);
-  if (auth.currentUser?.isAnonymous) await linkWithCredential(auth.currentUser, cred);
-  else await createUserWithEmailAndPassword(auth, email.trim(), password);
-  const { profile, setProfile, uid } = useApp.getState();
-  setProfile({ name: profile?.name ?? '', email: email.trim() });
-  useApp.setState({ isAnonymous: false });
-  if (uid) await saveUserDoc(uid, { email: email.trim() });
+  const { user } = await api<{ user: ApiUser }>('POST', 'auth/register', { email: email.trim(), password });
+  await applyUser(user);
 }
 
-/** Sign in to an existing account. Groups from the current anonymous session move over. */
+/** Sign in to an existing account. Groups made as a guest on this phone move over. */
 export async function signInWithEmail(email: string, password: string) {
-  const auth = getAuth();
-  const prev = auth.currentUser;
-  const prevUid = prev?.isAnonymous ? prev.uid : null;
-  const prevTrips = Object.values(useApp.getState().trips);
+  const res = await api<{ token: string; user: ApiUser }>('POST', 'auth/login', { email: email.trim(), password });
+  unsubTrips?.();
+  unsubTrips = null;
+  await setToken(res.token);
+  await clearCache();
+  useApp.setState({ trips: {}, tripsLoaded: false });
   useApp.getState().setProfile(null);
-  const res: any = await signInWithEmailAndPassword(auth, email.trim(), password);
-  const newUid: string = res.user.uid;
-  if (prevUid && prevUid !== newUid) {
-    for (const t of prevTrips) {
-      try {
-        await mutateTrip(t.id, t, (tr) => moveIdentity(tr, prevUid, newUid));
-      } catch (e) {
-        console.warn('[migrate] trip move failed', t.id, e);
-      }
-    }
-  }
+  await applyUser(res.user, true);
   await recoverProfile(res.user);
 }
 
-function moveIdentity(t: Trip, from: string, to: string): Trip {
-  const already = t.participants.some((p) => p.id === to || p.claimedByUserId === to);
-  for (const p of t.participants) {
-    if (p.claimedByUserId === from) p.claimedByUserId = already ? p.claimedByUserId : to;
-  }
-  if (!already) {
-    const swap = (m: { id: string }) => {
-      if (m.id === from) m.id = to;
-    };
-    t.participants.forEach(swap);
-    for (const e of t.expenses) {
-      swap(e.paidBy);
-      if (e.addedBy) swap(e.addedBy);
-      e.shares.forEach((s) => swap(s.user));
-      e.items?.forEach((i) => (i.assignees = i.assignees.map((a) => (a === from ? to : a))));
-      if (e.splitInputs && from in e.splitInputs) {
-        e.splitInputs[to] = e.splitInputs[from];
-        delete e.splitInputs[from];
-      }
-    }
-  }
-  return t;
+export async function resetPassword(email: string) {
+  await api('POST', 'auth/reset', { email: email.trim() }, { auth: false });
 }
 
-export const resetPassword = (email: string) => sendPasswordResetEmail(getAuth(), email.trim());
-
 export async function logOut() {
-  useApp.getState().setProfile(null);
-  useApp.setState({ trips: {}, tripsLoaded: false });
-  await signOut(getAuth()); // listener signs in anonymously again
+  await api('POST', 'auth/logout').catch((e) => console.warn('[auth] logout call failed', e));
+  await legacySignOut();
+  await resetToFreshAccount();
 }
 
 /** Deletes the account. In each group the user becomes a placeholder so balances stay intact. */
 export async function deleteAccount() {
-  const auth = getAuth();
-  const uid = auth.currentUser?.uid;
-  if (!uid) return;
-  const trips = Object.values(useApp.getState().trips);
-  for (const t of trips) {
-    await mutateTrip(t.id, t, (tr) => {
-      for (const p of tr.participants) {
-        if (p.id === uid || p.claimedByUserId === uid) {
-          p.isClaimed = false;
-          p.claimedByUserId = null;
-          p.email = '';
-        }
-      }
-      const stillReal = tr.participants.some((p) => p.isClaimed);
-      return stillReal ? tr : null;
-    }).catch((e) => console.warn('[delete] trip update failed', t.id, e));
+  await api('DELETE', 'me');
+  const legacy = await legacyUser();
+  if (legacy) await legacy.delete().catch((e: Error) => console.warn('[legacy] delete failed', e));
+  await legacySignOut();
+  await resetToFreshAccount();
+}
+
+let resetting = false;
+async function resetToFreshAccount() {
+  if (resetting) return;
+  resetting = true;
+  try {
+    unsubTrips?.();
+    unsubTrips = null;
+    pushFor = null;
+    await setToken(null);
+    await AsyncStorage.removeItem(USER_KEY).catch(() => {});
+    await clearCache();
+    useApp.getState().setProfile(null);
+    useApp.setState({ uid: null, isAnonymous: true, trips: {}, tripsLoaded: false });
+    await signInFresh();
+  } catch (e) {
+    console.warn('[auth] new guest failed', e);
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = setTimeout(() => void boot(), 5000);
+  } finally {
+    resetting = false;
   }
-  await deleteUserDoc(uid).catch((e) => console.warn('[delete] user doc', e));
-  await deleteUser(auth.currentUser!);
-  useApp.getState().setProfile(null);
+}
+
+// ---------- 1.x (Firebase) bridge, iOS only ----------
+
+function legacyAuth(): any | null {
+  if (Platform.OS !== 'ios') return null;
+  try {
+    return require('@react-native-firebase/auth');
+  } catch {
+    return null;
+  }
+}
+
+/** The Firebase user the Swift app left in the keychain, if any. */
+async function legacyUser(): Promise<any | null> {
+  const m = legacyAuth();
+  if (!m) return null;
+  try {
+    const auth = m.getAuth();
+    if (auth.currentUser) return auth.currentUser;
+    return await new Promise((resolve) => {
+      let unsub = () => {};
+      const timer = setTimeout(() => {
+        unsub();
+        resolve(null);
+      }, 4000);
+      unsub = m.onAuthStateChanged(auth, (u: any) => {
+        clearTimeout(timer);
+        unsub();
+        resolve(u);
+      });
+    });
+  } catch (e) {
+    console.warn('[legacy] firebase unavailable', e);
+    return null;
+  }
+}
+
+async function legacySignOut() {
+  const m = legacyAuth();
+  if (m) await m.signOut(m.getAuth()).catch(() => {});
+}
+
+/** While 1.x and 2.0 run side by side, fold edits made in 1.x into the new backend. */
+async function legacyResync(userId: string) {
+  const legacy = await legacyUser();
+  if (!legacy || legacy.uid !== userId) return;
+  const idToken: string = await legacy.getIdToken();
+  const r = await api<{ imported: number }>('POST', 'auth/firebase', { idToken });
+  if (r.imported) await sync();
 }
 
 // ---------- push ----------
 
 let pushFor: string | null = null;
-let tokenUnsub: (() => void) | null = null;
 
-/** Ask for notification permission and store the FCM token. Runs once per signed-in user unless forced. */
+/** Ask for notification permission and register this device. Once per user unless forced. */
 export async function registerPush(force = false) {
   const { uid, settings } = useApp.getState();
   if (!uid || !settings.notifications) return;
   if (pushFor === uid && !force) return;
   pushFor = uid;
   try {
-    const m = getMessaging();
-    if (Platform.OS === 'android' && Number(Platform.Version) >= 33) {
-      const r = await PermissionsAndroid.request('android.permission.POST_NOTIFICATIONS' as any);
-      if (r !== PermissionsAndroid.RESULTS.GRANTED) return;
-    } else if (Platform.OS === 'ios') {
-      const status = await requestPermission(m);
-      if (status !== AuthorizationStatus.AUTHORIZED && status !== AuthorizationStatus.PROVISIONAL) return;
+    if (Platform.OS === 'android') {
+      await Notifications.setNotificationChannelAsync('default', { name: 'Group activity', importance: Notifications.AndroidImportance.HIGH });
     }
-    const token = await getToken(m);
-    await saveUserDoc(uid, { fcmToken: token, language: currentLanguage(), notificationsEnabled: true });
-    tokenUnsub?.();
-    tokenUnsub = onTokenRefresh(m, (t: string) => {
-      const u = useApp.getState().uid;
-      if (u) saveUserDoc(u, { fcmToken: t }).catch((e) => console.warn('[push] token refresh save failed', e));
-    });
+    let perm = await Notifications.getPermissionsAsync();
+    if (!perm.granted && perm.canAskAgain) perm = await Notifications.requestPermissionsAsync();
+    if (!perm.granted && perm.ios?.status !== Notifications.IosAuthorizationStatus.PROVISIONAL) return;
+    const projectId = (Constants.expoConfig?.extra as any)?.eas?.projectId ?? Constants.easConfig?.projectId;
+    const { data: token } = await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
+    await api('POST', 'push-token', { token, platform: Platform.OS });
+    await api('PATCH', 'me', { notifications: true, language: currentLanguage() });
   } catch (e) {
-    // No APNs/FCM (simulator, unsigned build) fails the same way every time: don't retry this
-    // session. Other errors may be transient, so allow a retry on the next action.
-    if ((e as any)?.code !== 'messaging/unregistered') pushFor = null;
-    throw e;
+    // Simulators and builds without push credentials fail the same way every time; don't retry this session.
+    console.warn('[push] register failed', (e as Error)?.message ?? e);
   }
 }
 
@@ -247,5 +306,5 @@ export async function setNotifications(on: boolean) {
   setSettings({ notifications: on });
   if (!uid) return;
   if (on) await registerPush(true);
-  else await saveUserDoc(uid, { notificationsEnabled: false });
+  else await api('PATCH', 'me', { notifications: false });
 }

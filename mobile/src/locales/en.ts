@@ -27,6 +27,8 @@ export const en = {
   error_already_claimed: 'Someone already took that spot. Join as yourself instead.',
   error_not_found: 'This group no longer exists.',
   error_permission: "You don't have access to this group.",
+  error_server: 'Something went wrong on our side. Please try again in a moment.',
+  err_reset_unavailable: "Password reset by email isn't available for this account yet. Contact us from Settings > Send feedback.",
 
   // welcome
   welcome_title: 'Split costs with friends,\nthe easy way',

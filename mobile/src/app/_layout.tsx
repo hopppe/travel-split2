@@ -1,5 +1,5 @@
-import { getInitialNotification, getMessaging, onNotificationOpenedApp } from '@react-native-firebase/messaging';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router } from 'expo-router';
+import * as Notifications from 'expo-notifications';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
@@ -19,8 +19,13 @@ SplashScreen.preventAutoHideAsync().catch(() => undefined);
 I18nManager.allowRTL(false);
 I18nManager.forceRTL(false);
 
-function openFromNotification(msg: any) {
-  const tripId = msg?.data?.tripId;
+// Show group activity as a banner even while the app is open.
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
+});
+
+function openFromNotification(res: Notifications.NotificationResponse | null) {
+  const tripId = res?.notification.request.content.data?.tripId;
   if (typeof tripId === 'string' && tripId) router.push(`/group/${tripId}`);
 }
 
@@ -39,11 +44,11 @@ function Shell() {
 
   useEffect(() => {
     if (!ready) return;
-    const m = getMessaging();
-    getInitialNotification(m)
+    Notifications.getLastNotificationResponseAsync()
       .then(openFromNotification)
       .catch(() => {});
-    return onNotificationOpenedApp(m, openFromNotification);
+    const sub = Notifications.addNotificationResponseReceivedListener(openFromNotification);
+    return () => sub.remove();
   }, [ready]);
 
   const navTheme = dark

@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Share, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 
-import { shareUrl } from '@/lib/firebase';
+import { shareUrl } from '@/lib/invite';
 import { useT } from '@/lib/i18n';
 import { useTrip } from '@/lib/store';
 import { useTheme } from '@/lib/theme';
