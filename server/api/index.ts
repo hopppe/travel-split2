@@ -11,6 +11,7 @@ import {
   optionalUser,
   requireUser,
   revokeSession,
+  sha256,
   validEmail,
   validPassword,
 } from '../lib/auth.js';
@@ -18,7 +19,9 @@ import { sql } from '../lib/db.js';
 import { firebasePasswordSignIn, firestoreTripsFor, verifyIdToken } from '../lib/firebase.js';
 import { deleteGroup, groupByCode, groupById, importLegacy, listGroups, moveUserGroups, releaseUserGroups, renameInGroups, saveGroup } from '../lib/groups.js';
 import { ApiError, body, json, optStr, str } from '../lib/http.js';
+import { mailReady, resetEmail, sendMail } from '../lib/mail.js';
 import { notifyChange } from '../lib/push.js';
+import { randomBytes } from 'node:crypto';
 
 type Handler = (req: Request, params: string[]) => Promise<Response>;
 
@@ -28,6 +31,7 @@ const routes: [string, RegExp, Handler][] = [
   ['POST', /^auth\/register$/, register],
   ['POST', /^auth\/login$/, login],
   ['POST', /^auth\/reset$/, reset],
+  ['POST', /^auth\/reset\/confirm$/, resetConfirm],
   ['POST', /^auth\/logout$/, logout],
   ['GET', /^me$/, me],
   ['PATCH', /^me$/, updateMe],
@@ -150,10 +154,24 @@ async function login(req: Request) {
 async function reset(req: Request) {
   const b = await body(req);
   const email = validEmail(b.email);
+  const rows = await sql`select id, password_hash, firebase_uid, language from users where email = ${email}`;
+  const u = rows[0];
+  // Accounts with an EquiSplit password get our own reset link.
+  if (u?.password_hash && mailReady()) {
+    const recent = await sql`select 1 from password_resets where user_id = ${u.id} and created_at > now() - interval '1 minute'`;
+    if (!recent.length) {
+      const token = randomBytes(32).toString('base64url');
+      await sql`delete from password_resets where user_id = ${u.id} or expires_at < now()`;
+      await sql`insert into password_resets (token_hash, user_id, expires_at) values (${sha256(token)}, ${u.id}, now() + interval '1 hour')`;
+      const origin = process.env.PUBLIC_URL ?? new URL(req.url).origin;
+      const m = resetEmail(`${origin}/reset?t=${token}`, u.language === 'ar' ? 'ar' : 'en');
+      await sendMail(email, m.subject, m.html, m.text);
+    }
+    return json({ ok: true });
+  }
+  // 1.x accounts (password still only in Firebase) and unknown emails: Firebase's reset email.
   const key = process.env.FIREBASE_API_KEY;
-  const rows = await sql`select firebase_uid from users where email = ${email}`;
-  // 1.x accounts reset through Firebase's own email; accounts made in 2.0 need the email service.
-  if ((!rows.length || rows[0].firebase_uid) && key) {
+  if ((!u || u.firebase_uid) && key) {
     await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${key}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -161,7 +179,20 @@ async function reset(req: Request) {
     }).catch((e) => console.warn('[reset] firebase failed', e));
     return json({ ok: true });
   }
+  if (!u) return json({ ok: true }); // don't reveal which emails have accounts
   throw new ApiError(501, 'reset_unavailable');
+}
+
+async function resetConfirm(req: Request) {
+  const b = await body(req);
+  const token = str(b.token, 'token', 100);
+  const password = validPassword(b.password);
+  const rows = await sql`delete from password_resets where token_hash = ${sha256(token)} and expires_at > now() returning user_id`;
+  if (!rows.length) throw new ApiError(400, 'reset_expired');
+  const userId = rows[0].user_id;
+  await sql`update users set password_hash = ${await hashPassword(password)} where id = ${userId}`;
+  await sql`delete from sessions where user_id = ${userId}`; // sign out other devices
+  return json({ ok: true });
 }
 
 async function logout(req: Request) {

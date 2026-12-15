@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Reset your EquiSplit password</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #F4F5FA; color: #0E1020; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+    .card { background: #fff; border-radius: 28px; padding: 32px 24px; max-width: 420px; width: 100%; box-shadow: 0 10px 40px rgba(27,31,59,0.08); }
+    h1 { font-size: 24px; font-weight: 800; letter-spacing: -0.4px; }
+    p { color: #5B6075; margin-top: 10px; line-height: 1.5; }
+    label { display: block; margin-top: 18px; font-size: 13px; font-weight: 700; color: #5B6075; text-transform: uppercase; letter-spacing: .6px; }
+    input { width: 100%; margin-top: 8px; padding: 14px 16px; font-size: 16px; border-radius: 14px; border: 1.5px solid #DADDE8; outline: none; }
+    input:focus { border-color: #4B52F0; }
+    .btn { display: block; margin-top: 20px; padding: 16px; border-radius: 16px; font-weight: 700; font-size: 16px; border: 0; width: 100%; cursor: pointer; background: #4B52F0; color: #fff; }
+    .btn:disabled { opacity: .5; }
+    .msg { margin-top: 14px; font-size: 14px; }
+    .err { color: #D93A4A; } .ok { color: #1E9E63; }
+    [dir=rtl] { text-align: right; }
+  </style>
+</head>
+<body>
+  <form class="card" id="f">
+    <h1 id="title">Set a new password</h1>
+    <p id="sub">Choose a new password for your EquiSplit account. You'll use it the next time you sign in.</p>
+    <label for="pw" id="l1">New password</label>
+    <input id="pw" type="password" autocomplete="new-password" minlength="6" required />
+    <label for="pw2" id="l2">Repeat password</label>
+    <input id="pw2" type="password" autocomplete="new-password" minlength="6" required />
+    <button class="btn" id="go" type="submit">Save password</button>
+    <div class="msg" id="msg" role="status"></div>
+  </form>
+  <script>
+    const ar = (navigator.language || '').toLowerCase().startsWith('ar');
+    const T = ar ? {
+      title: 'تعيين كلمة مرور جديدة', sub: 'اختر كلمة مرور جديدة لحسابك في EquiSplit.', l1: 'كلمة المرور الجديدة', l2: 'أعد كتابة كلمة المرور', go: 'حفظ',
+      short: 'يجب أن تكون كلمة المرور ٦ أحرف على الأقل.', match: 'كلمتا المرور غير متطابقتين.', expired: 'انتهت صلاحية هذا الرابط. اطلب رابطاً جديداً من التطبيق.',
+      fail: 'حدث خطأ. حاول مرة أخرى.', done: 'تم حفظ كلمة المرور. افتح EquiSplit وسجّل الدخول.'
+    } : {
+      title: 'Set a new password', sub: 'Choose a new password for your EquiSplit account. You’ll use it the next time you sign in.', l1: 'New password', l2: 'Repeat password', go: 'Save password',
+      short: 'Use at least 6 characters.', match: 'The passwords don’t match.', expired: 'This link has expired or was already used. Ask for a new one in the app.',
+      fail: 'Something went wrong. Please try again.', done: 'Password saved. Open EquiSplit and sign in.'
+    };
+    if (ar) { document.documentElement.lang = 'ar'; document.documentElement.dir = 'rtl'; }
+    for (const id of ['title', 'sub', 'l1', 'l2', 'go']) document.getElementById(id).textContent = T[id];
+    const token = new URLSearchParams(location.search).get('t') || '';
+    history.replaceState(null, '', location.pathname); // keep the token out of history
+    const msg = (text, cls) => { const m = document.getElementById('msg'); m.textContent = text; m.className = 'msg ' + cls; };
+    if (!token) { msg(T.expired, 'err'); document.getElementById('go').disabled = true; }
+    document.getElementById('f').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const pw = document.getElementById('pw').value, pw2 = document.getElementById('pw2').value;
+      if (pw.length < 6) return msg(T.short, 'err');
+      if (pw !== pw2) return msg(T.match, 'err');
+      const btn = document.getElementById('go'); btn.disabled = true;
+      try {
+        const r = await fetch('/api/auth/reset/confirm', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, password: pw }) });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok) { msg(T.done, 'ok'); document.querySelectorAll('input').forEach((i) => (i.disabled = true)); return; }
+        msg(d.error === 'reset_expired' ? T.expired : d.error === 'weak_password' ? T.short : T.fail, 'err');
+      } catch { msg(T.fail, 'err'); }
+      btn.disabled = false;
+    });
+  </script>
+</body>
+</html>
