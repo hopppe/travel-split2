@@ -1,0 +1,251 @@
+// EquiSplit API. One function; vercel.json rewrites /api/<path> here as ?__path=<path>.
+import { waitUntil } from '@vercel/functions';
+
+import {
+  type User,
+  checkPassword,
+  createSession,
+  getUser,
+  hashPassword,
+  newUserId,
+  optionalUser,
+  requireUser,
+  revokeSession,
+  validEmail,
+  validPassword,
+} from '../lib/auth.js';
+import { sql } from '../lib/db.js';
+import { firebasePasswordSignIn, firestoreTripsFor, verifyIdToken } from '../lib/firebase.js';
+import { deleteGroup, groupByCode, groupById, importLegacy, listGroups, moveUserGroups, releaseUserGroups, renameInGroups, saveGroup } from '../lib/groups.js';
+import { ApiError, body, json, optStr, str } from '../lib/http.js';
+import { notifyChange } from '../lib/push.js';
+
+type Handler = (req: Request, params: string[]) => Promise<Response>;
+
+const routes: [string, RegExp, Handler][] = [
+  ['POST', /^auth\/guest$/, guest],
+  ['POST', /^auth\/firebase$/, firebase],
+  ['POST', /^auth\/register$/, register],
+  ['POST', /^auth\/login$/, login],
+  ['POST', /^auth\/reset$/, reset],
+  ['POST', /^auth\/logout$/, logout],
+  ['GET', /^me$/, me],
+  ['PATCH', /^me$/, updateMe],
+  ['DELETE', /^me$/, deleteMe],
+  ['POST', /^push-token$/, savePushToken],
+  ['DELETE', /^push-token$/, removePushToken],
+  ['GET', /^groups$/, groups],
+  ['GET', /^groups\/([\w-]{1,80})$/, group],
+  ['PUT', /^groups\/([\w-]{1,80})$/, putGroup],
+  ['DELETE', /^groups\/([\w-]{1,80})$/, removeGroup],
+  ['GET', /^invites\/([\w-]{1,80})$/, invite],
+  ['GET', /^health$/, async () => json({ ok: true })],
+];
+
+async function handle(req: Request): Promise<Response> {
+  const url = new URL(req.url);
+  const path = (url.searchParams.get('__path') ?? url.pathname.replace(/^\/api\/?/, '')).replace(/\/+$/, '');
+  try {
+    for (const [method, re, fn] of routes) {
+      const m = path.match(re);
+      if (m && method === req.method) return await fn(req, m.slice(1));
+    }
+    throw new ApiError(404, 'no_route');
+  } catch (e) {
+    if (e instanceof ApiError) return json({ error: e.code, ...e.extra }, e.status);
+    console.error('[api] error', req.method, path, e);
+    return json({ error: 'server' }, 500);
+  }
+}
+
+export const GET = handle;
+export const POST = handle;
+export const PUT = handle;
+export const PATCH = handle;
+export const DELETE = handle;
+
+// ---------- auth ----------
+
+const publicUser = (u: User) => ({ id: u.id, name: u.name, email: u.email, language: u.language, notifications: u.notifications, isGuest: !u.email });
+
+async function session(userId: string, extra: Record<string, unknown> = {}) {
+  const token = await createSession(userId);
+  const user = (await getUser(userId))!;
+  return json({ token, user: publicUser(user), ...extra });
+}
+
+async function guest(req: Request) {
+  const b = await body(req);
+  const id = newUserId();
+  await sql`insert into users (id, name, language) values (${id}, ${optStr(b.name, 'name', 60) ?? ''}, ${b.language === 'ar' ? 'ar' : 'en'})`;
+  return session(id);
+}
+
+/** 1.x users: prove the Firebase identity, keep the same id, and bring their groups over. Also re-syncs. */
+async function firebase(req: Request) {
+  const b = await body(req);
+  const fb = await verifyIdToken(str(b.idToken, 'idToken', 4000));
+  const current = await optionalUser(req);
+  if (current && current.id !== fb.uid) {
+    const row = await sql`select firebase_uid from users where id = ${current.id}`;
+    if (row[0]?.firebase_uid !== fb.uid) throw new ApiError(403, 'forbidden');
+  }
+  const existing = await sql`select id from users where firebase_uid = ${fb.uid} or id = ${fb.uid} limit 1`;
+  let id: string = existing[0]?.id;
+  if (!id) {
+    id = fb.uid;
+    const emailFree = fb.email ? !(await sql`select 1 from users where email = ${fb.email}`).length : false;
+    await sql`insert into users (id, name, email, firebase_uid, language)
+              values (${id}, ${optStr(b.name, 'name', 60) ?? ''}, ${emailFree ? fb.email : null}, ${fb.uid}, ${b.language === 'ar' ? 'ar' : 'en'})`;
+  }
+  const imported = await importLegacy(await firestoreTripsFor(fb.uid, b.idToken));
+  if (current) return json({ imported });
+  return session(id, { imported });
+}
+
+async function register(req: Request) {
+  const user = await requireUser(req);
+  const b = await body(req);
+  const email = validEmail(b.email);
+  const hash = await hashPassword(validPassword(b.password));
+  const taken = await sql`select id from users where email = ${email} and id <> ${user.id}`;
+  if (taken.length) throw new ApiError(409, 'email_in_use');
+  await sql`update users set email = ${email}, password_hash = ${hash}, updated_at = now() where id = ${user.id}`;
+  return json({ user: publicUser((await getUser(user.id))!) });
+}
+
+async function login(req: Request) {
+  const b = await body(req);
+  const email = validEmail(b.email);
+  const password = validPassword(b.password);
+  const current = await optionalUser(req);
+  const rows = await sql`select id, password_hash, firebase_uid from users where email = ${email}`;
+  let targetId: string | null = null;
+  if (rows[0]?.password_hash && (await checkPassword(password, rows[0].password_hash))) targetId = rows[0].id;
+  if (!targetId && (!rows.length || rows[0].firebase_uid)) {
+    // Account from the 1.x app (or password reset there): Firebase still holds the password.
+    const fb = await firebasePasswordSignIn(email, password);
+    if (fb) {
+      const byUid = await sql`select id from users where firebase_uid = ${fb.uid} or id = ${fb.uid} limit 1`;
+      targetId = byUid[0]?.id ?? rows[0]?.id ?? null;
+      const hash = await hashPassword(password);
+      if (!targetId) {
+        targetId = fb.uid;
+        await sql`insert into users (id, email, password_hash, firebase_uid) values (${targetId}, ${email}, ${hash}, ${fb.uid})`;
+      } else {
+        await sql`update users set email = coalesce(email, ${email}), password_hash = ${hash}, firebase_uid = coalesce(firebase_uid, ${fb.uid}) where id = ${targetId}`;
+      }
+      await importLegacy(await firestoreTripsFor(fb.uid, fb.idToken));
+    }
+  }
+  if (!targetId) throw new ApiError(401, 'wrong_password');
+  // Groups made as a guest on this phone move to the account.
+  if (current && current.id !== targetId && !current.email) {
+    await moveUserGroups(current.id, targetId);
+    await sql`delete from users where id = ${current.id}`;
+  }
+  return session(targetId);
+}
+
+async function reset(req: Request) {
+  const b = await body(req);
+  const email = validEmail(b.email);
+  const key = process.env.FIREBASE_API_KEY;
+  const rows = await sql`select firebase_uid from users where email = ${email}`;
+  // 1.x accounts reset through Firebase's own email; accounts made in 2.0 need the email service.
+  if ((!rows.length || rows[0].firebase_uid) && key) {
+    await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${key}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ requestType: 'PASSWORD_RESET', email }),
+    }).catch((e) => console.warn('[reset] firebase failed', e));
+    return json({ ok: true });
+  }
+  throw new ApiError(501, 'reset_unavailable');
+}
+
+async function logout(req: Request) {
+  await revokeSession(req);
+  return json({ ok: true });
+}
+
+// ---------- me ----------
+
+async function me(req: Request) {
+  return json({ user: publicUser(await requireUser(req)) });
+}
+
+async function updateMe(req: Request) {
+  const user = await requireUser(req);
+  const b = await body(req);
+  const name = optStr(b.name, 'name', 60);
+  const language = b.language === 'ar' || b.language === 'en' ? b.language : undefined;
+  const notifications = typeof b.notifications === 'boolean' ? b.notifications : undefined;
+  await sql`update users set
+      name = coalesce(${name ?? null}, name),
+      language = coalesce(${language ?? null}, language),
+      notifications = coalesce(${notifications ?? null}, notifications),
+      updated_at = now()
+    where id = ${user.id}`;
+  if (name && name !== user.name) await renameInGroups(user.id, name);
+  return json({ user: publicUser((await getUser(user.id))!) });
+}
+
+async function deleteMe(req: Request) {
+  const user = await requireUser(req);
+  await releaseUserGroups(user.id);
+  await sql`delete from users where id = ${user.id}`;
+  return json({ ok: true });
+}
+
+async function savePushToken(req: Request) {
+  const user = await requireUser(req);
+  const b = await body(req);
+  const token = str(b.token, 'token', 300);
+  if (!/^Expo(nent)?PushToken\[.+\]$/.test(token)) throw new ApiError(400, 'invalid_field', { field: 'token' });
+  const platform = b.platform === 'android' ? 'android' : 'ios';
+  await sql`insert into push_tokens (token, user_id, platform) values (${token}, ${user.id}, ${platform})
+            on conflict (token) do update set user_id = excluded.user_id, platform = excluded.platform, updated_at = now()`;
+  return json({ ok: true });
+}
+
+async function removePushToken(req: Request) {
+  const user = await requireUser(req);
+  const b = await body(req);
+  await sql`delete from push_tokens where token = ${str(b.token, 'token', 300)} and user_id = ${user.id}`;
+  return json({ ok: true });
+}
+
+// ---------- groups ----------
+
+async function groups(req: Request) {
+  const user = await requireUser(req);
+  return json(await listGroups(user.id, new URL(req.url).searchParams.get('since') ?? undefined));
+}
+
+async function group(req: Request, [id]: string[]) {
+  const user = await requireUser(req);
+  return json({ group: await groupById(user.id, id) });
+}
+
+async function putGroup(req: Request, [id]: string[]) {
+  const user = await requireUser(req);
+  const b = await body(req);
+  const baseVersion = Number.isInteger(b.baseVersion) ? b.baseVersion : -1;
+  const saved = await saveGroup(user.id, id, b.group, baseVersion);
+  waitUntil(notifyChange(saved.before, saved.after, user.id).catch((e) => console.error('[push] notify failed', e)));
+  return json({ version: saved.version, group: { ...saved.after, _version: saved.version } });
+}
+
+async function removeGroup(req: Request, [id]: string[]) {
+  const user = await requireUser(req);
+  await deleteGroup(user.id, id);
+  return json({ ok: true });
+}
+
+async function invite(req: Request, [code]: string[]) {
+  await requireUser(req);
+  const g = await groupByCode(code);
+  if (!g) throw new ApiError(404, 'invalid_code');
+  return json({ group: g });
+}
