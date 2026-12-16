@@ -52,7 +52,7 @@
     "typescript": "~6.0.3"
   },
   "scripts": {
-    "test": "npx --yes tsx src/lib/merge.test.ts && npx --yes tsx src/lib/split.test.ts && npx --yes tsx src/lib/receipt/parse.test.ts",
+    "test": "npx --yes tsx src/lib/merge.test.ts && npx --yes tsx src/lib/split.test.ts && npx --yes tsx src/lib/currency.test.ts && npx --yes tsx src/lib/receipt/parse.test.ts",
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",

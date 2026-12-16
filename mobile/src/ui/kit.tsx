@@ -18,10 +18,10 @@ import {
   View,
   type ViewStyle,
 } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { FadeInDown, ZoomIn, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { initials } from '@/lib/format';
+import { initials, money } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { avatarColor, radius, useTheme } from '@/lib/theme';
 
@@ -79,6 +79,57 @@ export const haptic = {
   warn: () => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {}),
 };
 
+// ---------- motion ----------
+
+/** Shared spring presets. Snappy for controls, soft for content. */
+export const springs = {
+  snappy: { damping: 22, stiffness: 320, mass: 0.7 },
+  soft: { damping: 18, stiffness: 180, mass: 0.9 },
+};
+
+/** Follows `target` with an ease-out glide, so changing numbers roll instead of jumping. */
+export function useTween(target: number, { ms = 480, from }: { ms?: number; from?: number } = {}) {
+  const [v, setV] = useState(from ?? target);
+  const cur = useRef(from ?? target);
+  useEffect(() => {
+    const start = cur.current;
+    if (start === target) return;
+    const t0 = Date.now();
+    let raf = 0;
+    const step = () => {
+      const p = Math.min(1, (Date.now() - t0) / ms);
+      cur.current = start + (target - start) * (1 - Math.pow(1 - p, 3));
+      setV(cur.current);
+      if (p < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [target, ms]);
+  return v;
+}
+
+/** Money text that rolls to its new value. `countUp` starts from zero on first show. */
+export function AmountText({ value, currency, countUp, ...rest }: React.ComponentProps<typeof Txt> & { value: number; currency: string; countUp?: boolean }) {
+  const v = useTween(value, { from: countUp ? 0 : undefined });
+  return <Txt {...rest}>{money(v, currency)}</Txt>;
+}
+
+/** Progress bar that springs from empty to `pct` (0 to 1) when shown or changed. */
+export function GrowBar({ pct, color, height = 10, delay = 0 }: { pct: number; color: string; height?: number; delay?: number }) {
+  const { c } = useTheme();
+  const sx = useSharedValue(0);
+  useEffect(() => {
+    const id = setTimeout(() => (sx.value = withSpring(Math.max(0, Math.min(1, pct)), springs.soft)), delay);
+    return () => clearTimeout(id);
+  }, [pct, delay, sx]);
+  const a = useAnimatedStyle(() => ({ width: `${Math.max(0, sx.value) * 100}%` }));
+  return (
+    <View style={{ height, borderRadius: height / 2, backgroundColor: c.surface2, overflow: 'hidden' }}>
+      <Animated.View style={[{ height, borderRadius: height / 2, backgroundColor: color }, a]} />
+    </View>
+  );
+}
+
 // ---------- text ----------
 
 type Variant = 'hero' | 'title' | 'h2' | 'h3' | 'body' | 'bodyStrong' | 'sub' | 'caption' | 'label' | 'mono';
@@ -130,11 +181,11 @@ export function Tap({ style, children, scale = 0.97, haptics = true, onPress, ..
     <AnimatedPressable
       {...rest}
       onPressIn={(e) => {
-        s.value = withSpring(scale, { damping: 20, stiffness: 400 });
+        s.value = withSpring(scale, springs.snappy);
         rest.onPressIn?.(e);
       }}
       onPressOut={(e) => {
-        s.value = withSpring(1, { damping: 15, stiffness: 300 });
+        s.value = withSpring(1, springs.soft);
         rest.onPressOut?.(e);
       }}
       onPress={(e) => {
@@ -453,8 +504,45 @@ export function Chip({ label, active, onPress, icon }: { label: string; active?:
 
 export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
   const { c, dark } = useTheme();
+  const { rtl } = useT();
+  const [w, setW] = useState(0);
+  const n = options.length;
+  const idx = Math.max(0, options.findIndex((o) => o.value === value));
+  const seg = w ? (w - 8) / n : 0;
+  const pos = (rtl ? n - 1 - idx : idx) * seg;
+  const x = useSharedValue(pos);
+  const placed = useRef(false);
+  useEffect(() => {
+    if (!seg) return;
+    // First layout: jump into place. After that: spring to the picked tab.
+    x.value = placed.current ? withSpring(pos, springs.snappy) : pos;
+    placed.current = true;
+  }, [pos, seg, x]);
+  const pill = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
   return (
-    <Row gap={4} style={{ backgroundColor: c.surface2, borderRadius: 14, padding: 4 }}>
+    <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ flexDirection: 'row', backgroundColor: c.surface2, borderRadius: 14, padding: 4 }}>
+      {seg > 0 && (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            {
+              position: 'absolute',
+              top: 4,
+              bottom: 4,
+              left: 4,
+              width: seg,
+              borderRadius: 11,
+              backgroundColor: dark ? '#33364A' : c.surface,
+              shadowColor: '#000',
+              shadowOpacity: 0.08,
+              shadowRadius: 6,
+              shadowOffset: { width: 0, height: 2 },
+              elevation: 1,
+            },
+            pill,
+          ]}
+        />
+      )}
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -463,15 +551,8 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
             onPress={() => onChange(o.value)}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
-            style={{
-              flex: 1,
-              height: 38,
-              borderRadius: 11,
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: on ? (dark ? '#33364A' : c.surface) : 'transparent',
-              ...(on ? { shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 1 } : null),
-            }}
+            scale={0.95}
+            style={{ flex: 1, height: 38, alignItems: 'center', justifyContent: 'center' }}
           >
             <Txt v="sub" color={on ? c.text : c.text2} style={{ fontWeight: on ? '700' : '600' }}>
               {o.label}
@@ -479,7 +560,7 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
           </Tap>
         );
       })}
-    </Row>
+    </View>
   );
 }
 
@@ -561,8 +642,10 @@ export function ListRow({ title, subtitle, left, right, onPress, chevron = true,
 
 export function Empty({ emoji, title, body, action }: { emoji: string; title: string; body?: string; action?: ReactNode }) {
   return (
-    <View style={{ alignItems: 'center', paddingVertical: 40, paddingHorizontal: 24, gap: 10 }}>
-      <Text style={{ fontSize: 56 }}>{emoji}</Text>
+    <Animated.View entering={FadeInDown.springify().damping(18)} style={{ alignItems: 'center', paddingVertical: 40, paddingHorizontal: 24, gap: 10 }}>
+      <Animated.Text entering={ZoomIn.springify().damping(12).delay(80)} style={{ fontSize: 56 }}>
+        {emoji}
+      </Animated.Text>
       <Txt v="h3" center>
         {title}
       </Txt>
@@ -572,6 +655,6 @@ export function Empty({ emoji, title, body, action }: { emoji: string; title: st
         </Txt>
       )}
       {action && <View style={{ marginTop: 8 }}>{action}</View>}
-    </View>
+    </Animated.View>
   );
 }

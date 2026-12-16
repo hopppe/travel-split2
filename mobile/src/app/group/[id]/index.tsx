@@ -1,7 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowLeftRight, Plus, ScanLine, Search, Settings2, UserPlus } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
+import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { balances, expenseImpact, meIn, simplifyDebts, stats } from '@/lib/balances';
@@ -12,7 +13,7 @@ import { CATEGORY_META, useTheme } from '@/lib/theme';
 import { isPayment, type Expense, type Trip } from '@/lib/types';
 import { BalancesTab } from '@/ui/group/BalancesTab';
 import { InsightsTab } from '@/ui/group/InsightsTab';
-import { AvatarStack, Empty, Field, Header, IconButton, Row, Segmented, Tap, Txt } from '@/ui/kit';
+import { AmountText, AvatarStack, Empty, Field, Header, IconButton, Row, Segmented, Tap, Txt } from '@/ui/kit';
 
 type Tab = 'expenses' | 'balances' | 'insights';
 type ListItem = { kind: 'month'; key: string; label: string } | { kind: 'expense'; key: string; e: Expense };
@@ -84,9 +85,7 @@ function GroupBody({ trip }: { trip: Trip }) {
                 <Txt v="sub" color={myBal > 0 ? c.green : c.red} style={{ fontWeight: '700' }}>
                   {myBal > 0 ? t('group_you_are_owed') : t('group_you_owe_total')}
                 </Txt>
-                <Txt v="hero" color={myBal > 0 ? c.green : c.red} style={{ marginTop: 2 }}>
-                  {money(Math.abs(myBal), base)}
-                </Txt>
+                <AmountText v="hero" color={myBal > 0 ? c.green : c.red} style={{ marginTop: 2 }} value={Math.abs(myBal)} currency={base} countUp />
               </>
             )}
           </View>
@@ -122,6 +121,7 @@ function GroupBody({ trip }: { trip: Trip }) {
         />
       </View>
       {tab === 'expenses' && trip.expenses.length > 6 && (
+        <Animated.View entering={FadeIn}>
         <Field
           containerStyle={{ marginTop: 10 }}
           placeholder={t('search_expenses')}
@@ -131,6 +131,7 @@ function GroupBody({ trip }: { trip: Trip }) {
           returnKeyType="search"
           autoCorrect={false}
         />
+        </Animated.View>
       )}
     </View>
   );
@@ -142,22 +143,25 @@ function GroupBody({ trip }: { trip: Trip }) {
         subtitle={base}
         right={<IconButton label={t('group_settings')} icon={<Settings2 size={20} color={c.text} />} onPress={() => router.push(`/group/${trip.id}/edit`)} />}
       />
-      <FlatList
+      <Animated.FlatList
         data={items}
         keyExtractor={(i) => i.key}
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 40 }}
         ListHeaderComponent={header}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        renderItem={({ item }) =>
-          item.kind === 'month' ? (
-            <Txt v="label" style={{ marginTop: 18, marginBottom: 8, marginStart: 4 }}>
-              {item.label}
-            </Txt>
-          ) : (
-            <ExpenseRow e={item.e} trip={trip} meId={me?.id} nameOf={nameOf} lang={lang} />
-          )
-        }
+        itemLayoutAnimation={LinearTransition.springify().damping(20)}
+        renderItem={({ item, index }) => (
+          <Animated.View entering={FadeInDown.springify().damping(18).delay(Math.min(index, 10) * 30)} exiting={FadeOut.duration(160)}>
+            {item.kind === 'month' ? (
+              <Txt v="label" style={{ marginTop: 18, marginBottom: 8, marginStart: 4 }}>
+                {item.label}
+              </Txt>
+            ) : (
+              <ExpenseRow e={item.e} trip={trip} meId={me?.id} nameOf={nameOf} lang={lang} />
+            )}
+          </Animated.View>
+        )}
         ListEmptyComponent={
           tab === 'expenses' ? (
             q ? (
@@ -169,9 +173,13 @@ function GroupBody({ trip }: { trip: Trip }) {
         }
         ListFooterComponent={
           tab === 'balances' ? (
-            <BalancesTab trip={trip} bal={bal} debts={debts} meId={me?.id} />
+            <Animated.View key="balances" entering={FadeInDown.springify().damping(18)}>
+              <BalancesTab trip={trip} bal={bal} debts={debts} meId={me?.id} />
+            </Animated.View>
           ) : tab === 'insights' ? (
-            <InsightsTab trip={trip} st={st} />
+            <Animated.View key="insights" entering={FadeInDown.springify().damping(18)}>
+              <InsightsTab trip={trip} st={st} />
+            </Animated.View>
           ) : undefined
         }
       />

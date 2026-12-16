@@ -81,14 +81,15 @@ export const currencyDecimals = (code: string) => byCode.get(code)?.decimals ?? 
 // USD pegs (fixed; the Swift app converts these through USD too)
 const USD_PEGS: Record<string, number> = { SAR: 3.75, AED: 3.6725, JOD: 0.709, QAR: 3.64, BHD: 0.376, OMR: 0.3845 };
 
-// EUR-based fallbacks used until the first successful fetch
+// EUR-based fallbacks used until the first successful fetch (snapshot of live rates, 2026-12-16).
 const FALLBACK: Record<string, number> = {
-  EUR: 1, USD: 1.08, GBP: 0.84, JPY: 162, CAD: 1.48, AUD: 1.64, CHF: 0.94, INR: 92, RUB: 98, KRW: 1480,
-  HKD: 8.4, PHP: 62, TRY: 37, UAH: 44, NGN: 1650, ZAR: 19.8, CNY: 7.8, BRL: 6.1, SEK: 11.4, NOK: 11.7,
-  DKK: 7.46, PLN: 4.25, CZK: 25, HUF: 395, RON: 4.97, BGN: 1.9558, ISK: 150, NZD: 1.8, SGD: 1.45, THB: 37,
-  MYR: 4.8, IDR: 17500, ILS: 4.0, MXN: 20, EGP: 53, MAD: 10.8, KWD: 0.33, TWD: 35, VND: 27500, PKR: 300,
-  LKR: 320, NPR: 147, BDT: 130, ARS: 1100, CLP: 1020, COP: 4500, PEN: 4.05, KES: 140, GHS: 16, GEL: 2.95,
-  TND: 3.35, LBP: 96000, IQD: 1415,
+  EUR: 1, USD: 1.07, GBP: 0.8388, SAR: 4.038, AED: 3.954, JOD: 0.7634, QAR: 3.919, KWD: 0.3359, BHD: 0.4049,
+  OMR: 0.4144, EGP: 58.4, MAD: 11.06, TND: 3.327, LBP: 96650, IQD: 1633, TRY: 54.89, ILS: 3.617, CAD: 1.546,
+  AUD: 1.672, NZD: 2.006, CHF: 0.9326, JPY: 173.4, CNY: 7.184, HKD: 8.386, TWD: 35.64, KRW: 1447, SGD: 1.394,
+  MYR: 4.475, THB: 36.38, IDR: 19708, PHP: 68.54, VND: 28057, INR: 98.58, PKR: 297.8, LKR: 359.0, NPR: 158.5,
+  BDT: 134.6, MXN: 21.26, BRL: 6.159, ARS: 1751, CLP: 1099, COP: 3775, PEN: 3.745, ZAR: 18.92, NGN: 1485, KES: 140.3,
+  GHS: 12.85, SEK: 11.37, NOK: 10.84, DKK: 7.476, ISK: 136.6, PLN: 4.468, CZK: 24.52, HUF: 367.5, RON: 5.347,
+  BGN: 1.956, RUB: 89.44, UAH: 48.82, GEL: 2.784,
 };
 
 const CACHE_KEY = 'fx_rates_v2';
@@ -99,7 +100,9 @@ const listeners = new Set<() => void>();
 
 export const onRatesChange = (fn: () => void) => {
   listeners.add(fn);
-  return () => listeners.delete(fn);
+  return () => {
+    listeners.delete(fn);
+  };
 };
 
 export async function loadRates() {
@@ -168,3 +171,10 @@ export function convert(amount: number, from: string, to: string): number {
 }
 
 export const rate = (from: string, to: string) => convert(1, from, to);
+
+/** Rate for display and editing: 4 significant digits below 1, 4 decimals up to 100, 2 above. */
+export function formatRate(r: number): string {
+  if (!isFinite(r) || r <= 0) return '';
+  if (r < 1) return String(Number(r.toPrecision(4)));
+  return r < 100 ? r.toFixed(4).replace(/0+$/, '').replace(/\.$/, '') : r.toFixed(2);
+}

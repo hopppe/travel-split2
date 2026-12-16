@@ -159,17 +159,19 @@ export async function saveExpense(tripId: string, e: Expense) {
   await mutateTrip(tripId, cached(tripId), (t) => {
     const base = t.baseCurrencyCode;
     const cur = e.currencyCode || base;
+    // A rate the caller chose (the editor's exchange-rate field) wins; otherwise lock today's rate.
+    const chosen = cur !== base && e.convertedCurrencyCode === base && e.convertedAmount ? e.convertedAmount : null;
     const next: Expense = {
       ...e,
       currencyCode: cur,
-      convertedAmount: cur === base ? null : convert(e.amount, cur, base),
+      convertedAmount: cur === base ? null : (chosen ?? convert(e.amount, cur, base)),
       convertedCurrencyCode: cur === base ? null : base,
     };
     const i = t.expenses.findIndex((x) => x.id === e.id);
     if (i >= 0) {
       const prev = t.expenses[i];
       // keep the original locked rate unless amount or currency changed
-      if (prev.currencyCode === cur && prev.amount === e.amount && prev.convertedCurrencyCode === base && prev.convertedAmount) {
+      if (!chosen && prev.currencyCode === cur && prev.amount === e.amount && prev.convertedCurrencyCode === base && prev.convertedAmount) {
         next.convertedAmount = prev.convertedAmount;
       }
       next.addedBy = prev.addedBy ?? me ?? null;

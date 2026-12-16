@@ -5,6 +5,7 @@ import { AlertTriangle, Camera, Check, CheckCircle2, ImageIcon, PenLine, Plus, T
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, ScrollView, TextInput, View } from 'react-native';
 import DocumentScanner from 'react-native-document-scanner-plugin';
+import Animated, { FadeIn, FadeOut, LinearTransition, SlideInLeft, SlideInRight, ZoomIn, ZoomOut } from 'react-native-reanimated';
 import { recognize } from 'receipt-ocr';
 
 import { saveExpense } from '@/lib/actions';
@@ -21,7 +22,7 @@ import { radius, useTheme } from '@/lib/theme';
 import type { Expense, ReceiptItem, Trip } from '@/lib/types';
 import { CurrencyPicker, CurrencyPill } from '@/ui/CurrencyPicker';
 import { DateField } from '@/ui/DateField';
-import { Avatar, AvatarStack, BottomBar, Button, Card, Divider, Empty, Field, Header, IconButton, Row, Section, Tap, Txt, haptic, NumberInput } from '@/ui/kit';
+import { AmountText, Avatar, AvatarStack, BottomBar, Button, Card, Divider, Empty, Field, Header, IconButton, NumberInput, Row, Section, Tap, Txt, haptic, useTween } from '@/ui/kit';
 
 type Stage = 'pick' | 'reading' | 'review';
 
@@ -48,7 +49,7 @@ interface Draft {
 
 function Receipt({ trip, existing }: { trip: Trip; existing?: Expense }) {
   const { c } = useTheme();
-  const { t } = useT();
+  const { t, rtl } = useT();
   const uid = useApp((s) => s.uid);
   const me = meIn(trip, uid);
   const [stage, setStage] = useState<Stage>(existing ? 'review' : 'pick');
@@ -68,6 +69,7 @@ function Receipt({ trip, existing }: { trip: Trip; existing?: Expense }) {
   const [pickCur, setPickCur] = useState(false);
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<'items' | 'assign'>('items');
+  const [visited, setVisited] = useState(false);
 
   const read = async (uri: string) => {
     setStage('reading');
@@ -188,10 +190,18 @@ function Receipt({ trip, existing }: { trip: Trip; existing?: Expense }) {
     }
   };
 
+  // Steps slide like a push: forward comes in from the trailing edge, back from the leading edge.
+  const fromEnd = rtl ? SlideInLeft : SlideInRight;
+  const fromStart = rtl ? SlideInRight : SlideInLeft;
   if (step === 'assign')
-    return <AssignStep trip={trip} meId={me?.id} draft={draft} setDraft={setDraft} payer={payer} setPayer={setPayer} busy={busy} onBack={() => setStep('items')} onSave={save} />;
+    return (
+      <Animated.View key="assign" style={{ flex: 1 }} entering={fromEnd.springify().damping(24).stiffness(220)}>
+        <AssignStep trip={trip} meId={me?.id} draft={draft} setDraft={setDraft} payer={payer} setPayer={setPayer} busy={busy} onBack={() => setStep('items')} onSave={save} />
+      </Animated.View>
+    );
 
   return (
+    <Animated.View key="items" style={{ flex: 1 }} entering={visited ? fromStart.springify().damping(24).stiffness(220) : undefined}>
     <ItemsStep
       draft={draft}
       setDraft={setDraft}
@@ -201,10 +211,12 @@ function Receipt({ trip, existing }: { trip: Trip; existing?: Expense }) {
         const kept = draft.items.filter((i) => i.name.trim() || i.price > 0);
         if (!kept.length) return Alert.alert(t('expense_need_amount'));
         setDraft((d) => ({ ...d, items: kept }));
+        setVisited(true);
         setStep('assign');
       }}
       pickerEl={<CurrencyPicker visible={pickCur} value={draft.currency} onClose={() => setPickCur(false)} onPick={(code) => setDraft((d) => ({ ...d, currency: code }))} recent={[trip.baseCurrencyCode]} />}
     />
+    </Animated.View>
   );
 }
 
@@ -380,6 +392,7 @@ function AssignStep({
   const dec = currencyDecimals(cur);
   const extras = { tax: parseAmount(draft.tax), tip: parseAmount(draft.tip), discount: parseAmount(draft.discount) };
   const result = useMemo(() => itemizedSplit(draft.items, ids, extras, dec), [draft.items, ids.join(), extras.tax, extras.tip, extras.discount, dec]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rolledTotal = useTween(result.total);
   const label = (id: string) => (id === meId ? t('you') : (people.find((p) => p.id === id)?.name ?? ''));
   const unassigned = draft.items.filter((i) => !i.assignees.some((a) => ids.includes(a))).length;
   const sharedByAll = (it: ReceiptItem) => ids.every((id) => it.assignees.includes(id));
@@ -424,9 +437,13 @@ function AssignStep({
         <Txt v="caption" numberOfLines={1} color={on ? c.primary : c.text} style={{ fontWeight: on ? '800' : '600' }}>
           {name}
         </Txt>
-        <Txt v="caption" numberOfLines={1} color={c.text2} style={{ fontSize: 11 }}>
-          {amount === null ? ' ' : money(amount, cur)}
-        </Txt>
+        {amount === null ? (
+          <Txt v="caption" style={{ fontSize: 11 }}>
+            {' '}
+          </Txt>
+        ) : (
+          <AmountText v="caption" numberOfLines={1} color={c.text2} style={{ fontSize: 11 }} value={amount} currency={cur} />
+        )}
       </Tap>
     );
   };
@@ -502,7 +519,11 @@ function AssignStep({
                     )}
                   </View>
                   <View style={{ width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: lit ? c.primary : c.line, backgroundColor: lit ? c.primary : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-                    {lit && <Check size={15} color="#fff" strokeWidth={3} />}
+                    {lit && (
+                      <Animated.View entering={ZoomIn.springify().damping(11).stiffness(380)} exiting={ZoomOut.duration(120)}>
+                        <Check size={15} color="#fff" strokeWidth={3} />
+                      </Animated.View>
+                    )}
                   </View>
                 </Row>
               </Card>
@@ -515,16 +536,16 @@ function AssignStep({
             {people
               .filter((p) => (result.amounts[p.id] ?? 0) > 0)
               .map((p, i) => (
-                <View key={p.id}>
+                <Animated.View key={p.id} entering={FadeIn.duration(200)} exiting={FadeOut.duration(150)} layout={LinearTransition.springify().damping(20)}>
                   {i > 0 && <Divider inset={60} />}
                   <Row style={{ padding: 12, paddingHorizontal: 16 }}>
                     <Avatar name={p.name} id={p.id} size={32} faded={!p.isClaimed} />
                     <Txt v="bodyStrong" style={{ flex: 1 }}>
                       {label(p.id)}
                     </Txt>
-                    <Txt v="mono">{money(result.amounts[p.id], cur)}</Txt>
+                    <AmountText v="mono" value={result.amounts[p.id]} currency={cur} />
                   </Row>
-                </View>
+                </Animated.View>
               ))}
             {(extras.tax > 0 || extras.tip > 0 || extras.discount > 0) && (
               <Txt v="caption" style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
@@ -553,7 +574,7 @@ function AssignStep({
         </Section>
       </ScrollView>
       <BottomBar>
-        <Button title={`${t('receipt_continue')} · ${money(result.total, cur)}`} onPress={onSave} loading={busy} disabled={result.total <= 0} />
+        <Button title={`${t('receipt_continue')} · ${money(rolledTotal, cur)}`} onPress={onSave} loading={busy} disabled={result.total <= 0} />
       </BottomBar>
     </View>
   );

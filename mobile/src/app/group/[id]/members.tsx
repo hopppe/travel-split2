@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Plus, UserPlus } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
-import { ActionSheetIOS, Alert, Platform, View } from 'react-native';
+import { useMemo, useRef, useState } from 'react';
+import { ActionSheetIOS, Alert, Platform, TextInput, View } from 'react-native';
 
 import { addPlaceholder, removeMember, renameMember } from '@/lib/actions';
 import { balances, meIn } from '@/lib/balances';
@@ -20,6 +20,7 @@ export default function Members() {
   const { c } = useTheme();
   const { t } = useT();
   const [name, setName] = useState('');
+  const nameRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const bal = useMemo(() => (trip ? balances(trip) : {}), [trip]);
   if (!trip) return <Empty emoji="🫥" title={t('error_not_found')} />;
   const me = meIn(trip, uid);
@@ -30,6 +31,7 @@ export default function Members() {
       await addPlaceholder(trip.id, name);
       haptic.success();
       setName('');
+      nameRef.current?.clear();
     } catch (e) {
       showError(e);
     }
@@ -83,7 +85,7 @@ export default function Members() {
 
         <Section title={t('members_add')}>
           <Row gap={8}>
-            <Field containerStyle={{ flex: 1 }} placeholder={t('members_add_placeholder')} value={name} onChangeText={setName} onSubmitEditing={add} autoCapitalize="words" maxLength={40} />
+            <Field ref={nameRef} containerStyle={{ flex: 1 }} placeholder={t('members_add_placeholder')} value={name} onChangeText={setName} onSubmitEditing={add} autoCapitalize="words" maxLength={40} />
             <IconButton label={t('add')} tone="primary" size={52} icon={<Plus size={22} color="#fff" />} onPress={add} />
           </Row>
           <Txt v="caption" style={{ marginTop: 10, marginHorizontal: 4 }}>

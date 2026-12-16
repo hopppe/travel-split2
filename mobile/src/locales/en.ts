@@ -44,7 +44,6 @@ export const en = {
   welcome_point_3: 'Join a group with one link',
 
   // home
-  home_greeting: 'Hi, {{name}}',
   home_overall: 'Overall',
   home_you_are_owed: 'You are owed',
   home_you_owe: 'You owe',
@@ -167,6 +166,10 @@ export const en = {
   expense_split_mismatch: "The split doesn't add up to the total yet",
   expense_delete_confirm: 'Delete this expense?',
   expense_delete_body: 'This removes it for everyone in the group.',
+  fx_rate: 'Exchange rate',
+  fx_live: 'Live rate from {{date}}. Type to use your own.',
+  fx_offline: 'Approximate rate (offline). Type the rate you got.',
+  fx_custom: 'Using your rate for this expense.',
   expense_converted: '≈ {{amount}} at today’s rate',
   expense_added_by: 'Added by {{name}}',
   expense_details: 'Details',

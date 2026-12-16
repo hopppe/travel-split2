@@ -6,7 +6,7 @@ import { useT, type TKey } from '@/lib/i18n';
 import { CATEGORY_META, useTheme } from '@/lib/theme';
 import type { Trip } from '@/lib/types';
 
-import { Avatar, Card, Empty, Row, Section, Txt } from '../kit';
+import { AmountText, Avatar, Card, Empty, GrowBar, Row, Section, Txt } from '../kit';
 
 export function InsightsTab({ trip, st }: { trip: Trip; st: Stats }) {
   const { c } = useTheme();
@@ -21,18 +21,14 @@ export function InsightsTab({ trip, st }: { trip: Trip; st: Stats }) {
       <Row gap={10} style={{ marginTop: 22 }}>
         <Card style={{ flex: 1 }}>
           <Txt v="caption">{t('insights_total')}</Txt>
-          <Txt v="h2" style={{ marginTop: 4 }}>
-            {money(st.total, base)}
-          </Txt>
+          <AmountText v="h2" style={{ marginTop: 4 }} value={st.total} currency={base} countUp />
           <Txt v="caption" style={{ marginTop: 2 }}>
             {t('insights_expenses_count', { count: st.count })}
           </Txt>
         </Card>
         <Card style={{ flex: 1 }}>
           <Txt v="caption">{t('insights_your_share')}</Txt>
-          <Txt v="h2" color={c.primary} style={{ marginTop: 4 }}>
-            {money(st.myTotal, base)}
-          </Txt>
+          <AmountText v="h2" color={c.primary} style={{ marginTop: 4 }} value={st.myTotal} currency={base} countUp />
           <Txt v="caption" style={{ marginTop: 2 }}>
             {st.total ? Math.round((st.myTotal / st.total) * 100) : 0}%
           </Txt>
@@ -41,7 +37,7 @@ export function InsightsTab({ trip, st }: { trip: Trip; st: Stats }) {
 
       <Section title={t('insights_by_category')}>
         <Card style={{ gap: 14 }}>
-          {st.byCategory.map((x) => {
+          {st.byCategory.map((x, i) => {
             const meta = CATEGORY_META[x.category] ?? CATEGORY_META.Other;
             return (
               <View key={x.category} style={{ gap: 6 }}>
@@ -53,9 +49,7 @@ export function InsightsTab({ trip, st }: { trip: Trip; st: Stats }) {
                     {money(x.amount, base)} · {Math.round((x.amount / st.total) * 100)}%
                   </Txt>
                 </Row>
-                <View style={{ height: 10, borderRadius: 5, backgroundColor: c.surface2, overflow: 'hidden' }}>
-                  <View style={{ width: `${(x.amount / maxCat) * 100}%`, height: 10, borderRadius: 5, backgroundColor: meta.color }} />
-                </View>
+                <GrowBar pct={x.amount / maxCat} color={meta.color} delay={i * 60} />
               </View>
             );
           })}
@@ -83,12 +77,9 @@ export function InsightsTab({ trip, st }: { trip: Trip; st: Stats }) {
 }
 
 function Bar({ value, max, color, label }: { value: number; max: number; color: string; label: string }) {
-  const { c } = useTheme();
   return (
     <View style={{ gap: 3 }}>
-      <View style={{ height: 6, borderRadius: 3, backgroundColor: c.surface2, overflow: 'hidden' }}>
-        <View style={{ width: `${Math.max(1, (value / max) * 100)}%`, height: 6, borderRadius: 3, backgroundColor: color }} />
-      </View>
+      <GrowBar pct={Math.max(0.01, value / max)} color={color} height={6} delay={120} />
       <Txt v="caption">{label}</Txt>
     </View>
   );

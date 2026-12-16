@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { Plus, X } from 'lucide-react-native';
-import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { ScrollView, TextInput, View } from 'react-native';
 
 import { createGroup } from '@/lib/actions';
 import { currencyInfo } from '@/lib/currency';
@@ -21,6 +21,7 @@ export default function NewGroup() {
   const [currency, setCurrency] = useState(defaultCurrency);
   const [pick, setPick] = useState(false);
   const [person, setPerson] = useState('');
+  const personRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [people, setPeople] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
 
@@ -30,6 +31,8 @@ export default function NewGroup() {
     haptic.light();
     setPeople((p) => [...p, n]);
     setPerson('');
+    // Clear the native field right away too; the state update alone can land after the next keystroke.
+    personRef.current?.clear();
   };
 
   const create = async () => {
@@ -113,6 +116,7 @@ export default function NewGroup() {
           </Txt>
           <Row gap={8}>
             <Field
+              ref={personRef}
               containerStyle={{ flex: 1 }}
               placeholder={t('group_person_placeholder')}
               value={person}

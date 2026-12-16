@@ -1,13 +1,14 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Check, ReceiptText } from 'lucide-react-native';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, ScrollView, TextInput, View } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { saveExpense } from '@/lib/actions';
 import { allocate, meIn } from '@/lib/balances';
-import { convert, currencyDecimals } from '@/lib/currency';
+import { convert, currencyDecimals, formatRate, onRatesChange, ratesUpdatedAt } from '@/lib/currency';
 import { showError } from '@/lib/errors';
-import { cleanAmountInput, money, parseAmount, plain } from '@/lib/format';
+import { cleanAmountInput, money, parseAmount, plain, shortDate } from '@/lib/format';
 import { t as tt, useT, type TKey } from '@/lib/i18n';
 import { uuid } from '@/lib/model';
 import { computeSplit, guessCategory, toShares } from '@/lib/split';
@@ -29,7 +30,10 @@ export default function ExpenseScreen() {
 
 function Editor({ trip, existing }: { trip: Trip; existing?: Expense }) {
   const { c } = useTheme();
-  const { t } = useT();
+  const { t, lang } = useT();
+  // Re-render when fresh rates arrive so the preview uses them.
+  const [, setRatesTick] = useState(0);
+  useEffect(() => onRatesChange(() => setRatesTick((n) => n + 1)), []);
   const uid = useApp((s) => s.uid);
   const me = meIn(trip, uid);
   const members = trip.participants;
@@ -49,6 +53,17 @@ function Editor({ trip, existing }: { trip: Trip; existing?: Expense }) {
   const [note, setNote] = useState(existing?.note ?? '');
   const [busy, setBusy] = useState(false);
   const amountRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+
+  const base = trip.baseCurrencyCode;
+  // Exchange rate: starts at the rate locked on the expense (or today's rate) and can be typed over.
+  const lockedRate =
+    existing && (existing.currencyCode || base) !== base && existing.convertedCurrencyCode === base && existing.convertedAmount && existing.amount
+      ? existing.convertedAmount / existing.amount
+      : null;
+  const [rateText, setRateText] = useState(lockedRate ? formatRate(lockedRate) : '');
+  const liveRate = convert(1, currency, base);
+  const typedRate = parseAmount(rateText.replace(/[,٫]/g, '.'));
+  const fx = typedRate > 0 ? typedRate : liveRate;
 
   const amount = parseAmount(amountText);
   const dec = currencyDecimals(currency);
@@ -81,6 +96,8 @@ function Editor({ trip, existing }: { trip: Trip; existing?: Expense }) {
       paidBy: payerM,
       shares: toShares(split.amounts, members, amount),
       currencyCode: currency,
+      convertedAmount: currency !== base && typedRate > 0 ? amount * typedRate : null,
+      convertedCurrencyCode: currency !== base && typedRate > 0 ? base : null,
       splitMode: mode,
       splitInputs: mode === 'equal' ? null : Object.fromEntries(ids.map((x) => [x, numericInputs[x]])),
       note: note.trim() || null,
@@ -131,8 +148,25 @@ function Editor({ trip, existing }: { trip: Trip; existing?: Expense }) {
             accessibilityLabel={t('settle_amount')}
             style={{ fontSize: 52, fontWeight: '800', color: c.text, textAlign: 'center', minWidth: 160, marginTop: 6, fontVariant: ['tabular-nums'] }}
           />
-          {currency !== trip.baseCurrencyCode && amount > 0 && (
-            <Txt v="caption">{t('expense_converted', { amount: money(convert(amount, currency, trip.baseCurrencyCode), trip.baseCurrencyCode) })}</Txt>
+          {currency !== base && (
+            <Animated.View entering={FadeInDown.springify().damping(18)} style={{ alignItems: 'center', gap: 6, marginTop: 4 }}>
+              <Row gap={6}>
+                <Txt v="caption">{`1 ${currency} =`}</Txt>
+                <NumberInput
+                  value={rateText}
+                  onChangeText={(v) => setRateText(cleanAmountInput(v))}
+                  placeholder={formatRate(liveRate)}
+                  placeholderTextColor={c.text2}
+                  accessibilityLabel={t('fx_rate')}
+                  style={{ minWidth: 84, height: 32, paddingHorizontal: 10, borderRadius: 10, backgroundColor: c.surface2, color: c.text, textAlign: 'center', fontWeight: '700', fontSize: 14 }}
+                />
+                <Txt v="caption">{base}</Txt>
+              </Row>
+              {amount > 0 && <Txt v="sub" color={c.text}>{`≈ ${money(amount * fx, base)}`}</Txt>}
+              <Txt v="caption" color={c.text3}>
+                {typedRate > 0 ? t('fx_custom') : ratesUpdatedAt() ? t('fx_live', { date: shortDate(new Date(ratesUpdatedAt()), lang) }) : t('fx_offline')}
+              </Txt>
+            </Animated.View>
           )}
         </Card>
 
@@ -269,7 +303,10 @@ function Editor({ trip, existing }: { trip: Trip; existing?: Expense }) {
       <BottomBar>
         <Button title={t('expense_save')} onPress={save} loading={busy} disabled={!amount || !title.trim()} />
       </BottomBar>
-      <CurrencyPicker visible={pickCur} value={currency} onClose={() => setPickCur(false)} onPick={setCurrency} recent={[trip.baseCurrencyCode, ...new Set(trip.expenses.map((e) => e.currencyCode || trip.baseCurrencyCode))]} />
+      <CurrencyPicker visible={pickCur} value={currency} onClose={() => setPickCur(false)} onPick={(code) => {
+          setCurrency(code);
+          setRateText('');
+        }} recent={[trip.baseCurrencyCode, ...new Set(trip.expenses.map((e) => e.currencyCode || trip.baseCurrencyCode))]} />
     </View>
   );
 }

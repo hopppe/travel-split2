@@ -1,7 +1,8 @@
 import { Redirect, router } from 'expo-router';
 import { Plus, Settings, UserPlus } from 'lucide-react-native';
 import { useMemo } from 'react';
-import { ActivityIndicator, FlatList, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
+import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { balances, meIn } from '@/lib/balances';
@@ -11,7 +12,7 @@ import { useT } from '@/lib/i18n';
 import { useApp } from '@/lib/store';
 import { useTheme } from '@/lib/theme';
 import type { Trip } from '@/lib/types';
-import { AvatarStack, Button, Card, Empty, IconButton, Row, Txt } from '@/ui/kit';
+import { AmountText, AvatarStack, Button, Card, Empty, IconButton, Row, Txt } from '@/ui/kit';
 
 function lastActivity(t: Trip) {
   let m = t.createdAt?.getTime() ?? 0;
@@ -56,14 +57,13 @@ export default function Home() {
   const header = (
     <View>
       <Row style={{ justifyContent: 'space-between', marginBottom: 18 }}>
-        <View style={{ flex: 1 }}>
-          <Txt v="sub">{t('home_greeting', { name: profile.name.split(' ')[0] })}</Txt>
-          <Txt v="title">EquiSplit</Txt>
-        </View>
+        <Txt v="title" style={{ flex: 1 }}>
+          EquiSplit
+        </Txt>
         <IconButton label={t('settings_title')} icon={<Settings size={20} color={c.text} />} onPress={() => router.push('/settings')} />
       </Row>
 
-      <View style={{ borderRadius: 26, padding: 20, backgroundColor: c.primary, overflow: 'hidden' }}>
+      <Animated.View entering={FadeInDown.springify().damping(18)} style={{ borderRadius: 26, padding: 20, backgroundColor: c.primary, overflow: 'hidden' }}>
         <View style={{ position: 'absolute', width: 220, height: 220, borderRadius: 110, backgroundColor: c.hero2, opacity: 0.55, top: -90, end: -60 }} />
         <View style={{ position: 'absolute', width: 140, height: 140, borderRadius: 70, backgroundColor: '#ffffff', opacity: 0.07, bottom: -60, start: -30 }} />
         <Txt v="label" color="rgba(255,255,255,0.75)">
@@ -79,21 +79,17 @@ export default function Home() {
               <Txt v="caption" color="rgba(255,255,255,0.75)">
                 {t('home_you_are_owed')}
               </Txt>
-              <Txt v="hero" color="#fff" style={{ fontSize: 30 }}>
-                {money(totals.owed, cur)}
-              </Txt>
+              <AmountText v="hero" color="#fff" style={{ fontSize: 30 }} value={totals.owed} currency={cur} countUp />
             </View>
             <View>
               <Txt v="caption" color="rgba(255,255,255,0.75)">
                 {t('home_you_owe')}
               </Txt>
-              <Txt v="hero" color="#FFD9DA" style={{ fontSize: 30 }}>
-                {money(totals.owe, cur)}
-              </Txt>
+              <AmountText v="hero" color="#FFD9DA" style={{ fontSize: 30 }} value={totals.owe} currency={cur} countUp />
             </View>
           </Row>
         )}
-      </View>
+      </Animated.View>
 
       <Row style={{ marginTop: 14 }} gap={10}>
         <Button title={t('home_new_group')} icon={<Plus size={18} color={c.onPrimary} />} onPress={() => router.push('/new-group')} style={{ flex: 1 }} />
@@ -110,7 +106,7 @@ export default function Home() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <FlatList
+      <Animated.FlatList
         data={rows}
         keyExtractor={(r) => r.trip.id}
         contentContainerStyle={{ padding: 16, paddingTop: insets.top + 10, paddingBottom: insets.bottom + 40, gap: 10 }}
@@ -128,7 +124,12 @@ export default function Home() {
             <Empty emoji="🧳" title={t('home_empty_title')} body={t('home_empty_body')} />
           )
         }
-        renderItem={({ item }) => <GroupCard trip={item.trip} bal={item.bal} />}
+        itemLayoutAnimation={LinearTransition.springify().damping(20)}
+        renderItem={({ item, index }) => (
+          <Animated.View entering={FadeInDown.springify().damping(18).delay(Math.min(index, 8) * 45 + 60)}>
+            <GroupCard trip={item.trip} bal={item.bal} />
+          </Animated.View>
+        )}
       />
     </View>
   );

@@ -43,7 +43,6 @@ export const ar: { [K in keyof typeof en]: (typeof en)[K] } = {
   welcome_point_2: 'أي عملة، والتحويل علينا',
   welcome_point_3: 'انضم لأي مجموعة برابط واحد',
 
-  home_greeting: 'أهلاً، {{name}}',
   home_overall: 'الإجمالي',
   home_you_are_owed: 'لك',
   home_you_owe: 'عليك',
@@ -160,6 +159,10 @@ export const ar: { [K in keyof typeof en]: (typeof en)[K] } = {
   expense_split_mismatch: 'التقسيم لا يساوي المبلغ الإجمالي بعد',
   expense_delete_confirm: 'حذف هذا المصروف؟',
   expense_delete_body: 'سيُحذف لدى جميع أعضاء المجموعة.',
+  fx_rate: 'سعر الصرف',
+  fx_live: 'السعر المباشر بتاريخ {{date}}. اكتب سعرك إن أردت.',
+  fx_offline: 'سعر تقريبي (دون اتصال). اكتب السعر الذي حصلت عليه.',
+  fx_custom: 'يُستخدم سعرك لهذا المصروف.',
   expense_converted: '≈ {{amount}} بسعر اليوم',
   expense_added_by: 'أضافه {{name}}',
   expense_details: 'التفاصيل',
