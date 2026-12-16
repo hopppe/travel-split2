@@ -110,19 +110,20 @@ function changed(a: Doc, b: Doc) {
   return a.title !== b.title || a.amount !== b.amount || a.paidBy?.id !== b.paidBy?.id || JSON.stringify(a.shares) !== JSON.stringify(b.shares);
 }
 
-async function send(job: Job, actorId: string) {
+async function send(job: Job, actorId: string): Promise<number> {
   const ids = [...new Set(job.to.map(userIdOf).filter((u): u is string => !!u && u !== actorId))];
-  if (!ids.length) return;
+  if (!ids.length) return 0;
   const rows = await sql`
     select t.token, u.language from push_tokens t join users u on u.id = t.user_id
     where t.user_id = any(${ids}) and u.notifications`;
-  if (!rows.length) return;
+  if (!rows.length) return 0;
   const msgs = rows.map((r) => {
     const { title, body } = job.build(r.language === 'ar' ? 'ar' : 'en');
     return { to: r.token as string, title, body, data: job.data, sound: 'default', priority: 'high' };
   });
   const headers: Record<string, string> = { 'content-type': 'application/json', accept: 'application/json' };
   if (process.env.EXPO_ACCESS_TOKEN) headers.authorization = `Bearer ${process.env.EXPO_ACCESS_TOKEN}`;
+  let sent = 0;
   for (let i = 0; i < msgs.length; i += 100) {
     const batch = msgs.slice(i, i + 100);
     const r = await fetch('https://exp.host/--/api/v2/push/send', { method: 'POST', headers, body: JSON.stringify(batch) });
@@ -133,14 +134,16 @@ async function send(job: Job, actorId: string) {
     const res = (await r.json()) as { data?: { status: string; details?: { error?: string } }[] };
     const dead = (res.data ?? []).flatMap((t, j) => (t.status === 'error' && t.details?.error === 'DeviceNotRegistered' ? [batch[j].to] : []));
     if (dead.length) await sql`delete from push_tokens where token = any(${dead})`;
+    sent += (res.data ?? []).filter((t) => t.status === 'ok').length;
   }
+  return sent;
 }
 
 /** A nudge from one member to another who owes them money. */
-export async function sendReminder(group: Doc, from: { id: string; name: string }, to: Member, amount: number) {
+export async function sendReminder(group: Doc, from: { id: string; name: string }, to: Member, amount: number): Promise<number> {
   const trip = String(group.name ?? '');
   const amt = fmt(amount, group.baseCurrencyCode);
-  await send(
+  return send(
     {
       to: [to],
       build: (lang) => ({ title: render(lang, 'notification_reminder_title'), body: render(lang, 'notification_reminder_body', { name: from.name, amount: amt, trip }) }),

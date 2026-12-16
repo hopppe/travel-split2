@@ -296,8 +296,9 @@ async function remind(req: Request, [id]: string[]) {
       where reminders.sent_at < now() - interval '12 hours'
     returning 1`;
   if (!fresh.length) throw new ApiError(429, 'too_soon');
-  await sendReminder(group, { id: user.id, name: me.name || user.name }, target, amount);
-  return json({ ok: true });
+  const delivered = await sendReminder(group, { id: user.id, name: me.name || user.name }, target, amount);
+  if (!delivered) await sql`delete from reminders where group_id = ${id} and from_user = ${user.id} and to_user = ${targetUser}`;
+  return json({ ok: true, delivered: delivered > 0 });
 }
 
 async function invite(req: Request, [code]: string[]) {

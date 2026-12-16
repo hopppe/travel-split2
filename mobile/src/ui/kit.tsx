@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
+import { router, useCanGoBack } from 'expo-router';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react-native';
-import { type ReactNode, forwardRef, useEffect, useState } from 'react';
+import { type ReactNode, forwardRef, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Keyboard,
@@ -24,6 +24,53 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { initials } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { avatarColor, radius, useTheme } from '@/lib/theme';
+
+/** Characters typed into `before` to get `after`, wherever the cursor was. */
+function inserted(before: string, after: string) {
+  let p = 0;
+  while (p < before.length && after[p] === before[p]) p++;
+  let q = 0;
+  while (q < before.length - p && after[after.length - 1 - q] === before[before.length - 1 - q]) q++;
+  return after.slice(p, after.length - q);
+}
+
+type NumberInputProps = React.ComponentProps<typeof TextInput> & { ref?: React.Ref<React.ComponentRef<typeof TextInput>> };
+
+/** TextInput for numbers: tapping it selects the value, and the first key typed replaces it. */
+export function NumberInput({ ref: outerRef, ...props }: NumberInputProps) {
+  const ref = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const fresh = useRef(false);
+  // After a replace, the native field can show the old text for a few keystrokes.
+  const lag = useRef<{ native: string; ours: string } | null>(null);
+  return (
+    <TextInput
+      keyboardType="decimal-pad"
+      {...props}
+      ref={(node) => {
+        ref.current = node;
+        if (typeof outerRef === 'function') outerRef(node);
+        else if (outerRef) (outerRef as React.RefObject<typeof node>).current = node;
+      }}
+      onFocus={(e) => {
+        props.onFocus?.(e);
+        const len = (props.value ?? '').length;
+        fresh.current = len > 0;
+        lag.current = null;
+        if (len) setTimeout(() => ref.current?.setSelection(0, len), 0);
+      }}
+      onChangeText={(v) => {
+        const prev = props.value ?? '';
+        let out = v;
+        if (lag.current && v.length > lag.current.native.length) out = lag.current.ours + inserted(lag.current.native, v);
+        else if (lag.current && v.length < lag.current.native.length) out = lag.current.ours.slice(0, -(lag.current.native.length - v.length));
+        else if (fresh.current && v.length > prev.length) out = inserted(prev, v);
+        lag.current = out !== v ? { native: v, ours: out } : null;
+        fresh.current = false;
+        props.onChangeText?.(out);
+      }}
+    />
+  );
+}
 
 export const haptic = {
   tap: () => Haptics.selectionAsync().catch(() => {}),
@@ -205,6 +252,7 @@ export function Header({
   subtitle,
   right,
   close,
+  onClose,
   back = true,
   large,
 }: {
@@ -212,6 +260,8 @@ export function Header({
   subtitle?: string;
   right?: ReactNode;
   close?: boolean;
+  /** Runs instead of going back when the close button is pressed. */
+  onClose?: () => void;
   back?: boolean;
   large?: boolean;
 }) {
@@ -220,12 +270,15 @@ export function Header({
   const insets = useSafeAreaInsets();
   const Chevron = rtl ? ChevronRight : ChevronLeft;
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  // A modal opened straight from a link has nothing beneath it, so iOS shows it full screen.
+  const canGoBack = useCanGoBack();
+  const sheet = close && Platform.OS === 'ios' && canGoBack;
   return (
-    <View style={{ paddingTop: close ? (Platform.OS === 'ios' ? 14 : insets.top + 8) : insets.top + 6, paddingHorizontal: 16, paddingBottom: 8, backgroundColor: c.bg }}>
+    <View style={{ paddingTop: sheet ? 14 : close ? insets.top + 8 : insets.top + 6, paddingHorizontal: 16, paddingBottom: 8, backgroundColor: c.bg }}>
       <Row style={{ justifyContent: 'space-between', minHeight: 44 }}>
         <View style={{ width: 44 }}>
           {close ? (
-            <IconButton label={t('close')} tone="soft" icon={<X size={20} color={c.text} />} onPress={goBack} size={36} />
+            <IconButton label={t('close')} tone="soft" icon={<X size={20} color={c.text} />} onPress={onClose ?? goBack} size={36} />
           ) : back ? (
             <IconButton label={t('back')} tone="surface" icon={<Chevron size={22} color={c.text} />} onPress={goBack} />
           ) : null}
@@ -468,7 +521,7 @@ export function AvatarStack({ people, size = 28, max = 4 }: { people: { id: stri
       {extra > 0 && (
         <View style={{ marginStart: -size * 0.3, width: size, height: size, borderRadius: size / 2, backgroundColor: c.surface2, borderWidth: 2.5, borderColor: c.surface, alignItems: 'center', justifyContent: 'center' }}>
           <Txt v="caption" style={{ fontSize: size * 0.36 }}>
-            +{extra}
+            {`\u200E+${extra}`}
           </Txt>
         </View>
       )}

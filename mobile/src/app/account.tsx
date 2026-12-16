@@ -7,6 +7,7 @@ import { useT } from '@/lib/i18n';
 import { createAccount, resetPassword, signInWithEmail } from '@/lib/session';
 import { useTheme } from '@/lib/theme';
 import { Button, Field, Header, Txt, haptic } from '@/ui/kit';
+import { goHome } from '@/lib/nav';
 
 export default function Account() {
   const params = useLocalSearchParams<{ mode?: string }>();
@@ -29,8 +30,7 @@ export default function Account() {
       if (mode === 'create') await createAccount(email, password);
       else await signInWithEmail(email, password);
       haptic.success();
-      router.dismissAll();
-      router.replace('/');
+      goHome();
     } catch (e) {
       setErr(errorText(e));
     } finally {

@@ -14,6 +14,7 @@ import { useApp, useTrip } from '@/lib/store';
 import { GROUP_EMOJI, useTheme } from '@/lib/theme';
 import { CurrencyPicker } from '@/ui/CurrencyPicker';
 import { Card, Divider, Empty, Field, Header, ListRow, Row, Screen, Section, Tap, Txt, haptic } from '@/ui/kit';
+import { goHome } from '@/lib/nav';
 
 export default function EditGroup() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -55,7 +56,7 @@ export default function EditGroup() {
       try {
         await leaveGroup(trip.id);
         haptic.success();
-        router.dismissAll();
+        goHome();
       } catch (e) {
         showError(e);
       }
@@ -66,7 +67,7 @@ export default function EditGroup() {
       try {
         await deleteGroup(trip.id);
         haptic.success();
-        router.dismissAll();
+        goHome();
       } catch (e) {
         showError(e);
       }

@@ -12,7 +12,7 @@ import { useApp, useTrip } from '@/lib/store';
 import { useTheme } from '@/lib/theme';
 import type { Member } from '@/lib/types';
 import { CurrencyPicker, CurrencyPill } from '@/ui/CurrencyPicker';
-import { Avatar, Button, Card, Chip, Empty, Header, Section, Tap, Txt, haptic } from '@/ui/kit';
+import { Avatar, Button, Card, Chip, Empty, Header, Section, Tap, Txt, haptic, NumberInput } from '@/ui/kit';
 
 export default function Settle() {
   const params = useLocalSearchParams<{ id: string; from?: string; to?: string; amount?: string }>();
@@ -114,12 +114,12 @@ export default function Settle() {
 
         <Card style={{ alignItems: 'center', marginTop: 22, paddingVertical: 20 }}>
           <CurrencyPill code={currency} onPress={() => setPick(true)} />
-          <TextInput
+          <NumberInput
             value={amountText}
             onChangeText={(v) => setAmountText(cleanAmountInput(v))}
             placeholder="0"
             placeholderTextColor={c.text3}
-            keyboardType="decimal-pad"
+            
             style={{ fontSize: 48, fontWeight: '800', color: c.green, textAlign: 'center', minWidth: 160, marginTop: 6 }}
           />
         </Card>

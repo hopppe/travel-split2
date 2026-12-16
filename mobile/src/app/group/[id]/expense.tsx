@@ -16,7 +16,7 @@ import { CATEGORY_META, radius, useTheme } from '@/lib/theme';
 import { CATEGORIES, type Category, type Expense, type Member, type SplitMode, type Trip } from '@/lib/types';
 import { CurrencyPicker, CurrencyPill } from '@/ui/CurrencyPicker';
 import { DateField } from '@/ui/DateField';
-import { Avatar, BottomBar, Button, Card, Chip, Divider, Empty, Field, Header, Row, Section, Segmented, Tap, Txt, haptic } from '@/ui/kit';
+import { Avatar, BottomBar, Button, Card, Chip, Divider, Empty, Field, Header, Row, Section, Segmented, Tap, Txt, haptic, NumberInput } from '@/ui/kit';
 
 export default function ExpenseScreen() {
   const { id, eid } = useLocalSearchParams<{ id: string; eid?: string }>();
@@ -120,13 +120,13 @@ function Editor({ trip, existing }: { trip: Trip; existing?: Expense }) {
           <Row gap={10}>
             <CurrencyPill code={currency} onPress={() => setPickCur(true)} />
           </Row>
-          <TextInput
+          <NumberInput
             ref={amountRef}
             value={amountText}
             onChangeText={(v) => setAmountText(cleanAmountInput(v))}
             placeholder="0"
             placeholderTextColor={c.text3}
-            keyboardType="decimal-pad"
+            
             autoFocus={!existing}
             accessibilityLabel={t('settle_amount')}
             style={{ fontSize: 52, fontWeight: '800', color: c.text, textAlign: 'center', minWidth: 160, marginTop: 6, fontVariant: ['tabular-nums'] }}
@@ -230,12 +230,12 @@ function Editor({ trip, existing }: { trip: Trip; existing?: Expense }) {
                   ) : (
                     <Row gap={8}>
                       {mode !== 'exact' && amount > 0 && (split.amounts[m.id] ?? 0) > 0 && <Txt v="caption">{money(split.amounts[m.id], currency)}</Txt>}
-                      <TextInput
+                      <NumberInput
                         value={inputs[m.id] ?? ''}
                         onChangeText={(v) => setInputs((s) => ({ ...s, [m.id]: cleanAmountInput(v) }))}
                         placeholder="0"
                         placeholderTextColor={c.text3}
-                        keyboardType="decimal-pad"
+                        
                         style={{
                           width: 92,
                           height: 40,

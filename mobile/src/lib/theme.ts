@@ -78,4 +78,4 @@ export function avatarColor(seed: string) {
   return AVATAR_COLORS[Math.abs(h) % AVATAR_COLORS.length];
 }
 
-export const GROUP_EMOJI = ['✈️', '🏖️', '🏔️', '🏠', '🍕', '🎉', '🚗', '⛺', '🎿', '💼', '❤️', '🎓', '🕌', '🌍', '🛒', '⚽'];
+export const GROUP_EMOJI = ['✈️', '🏖️', '🏔️', '🏠', '🍽️', '🍕', '☕', '🎉', '🚗', '⛺', '🎿', '💼', '❤️', '🎓', '🕌', '🌍', '🛒', '⚽'];

@@ -10,9 +10,9 @@ import { recognize } from 'receipt-ocr';
 import { saveExpense } from '@/lib/actions';
 import { allocate, meIn } from '@/lib/balances';
 import { currencyDecimals } from '@/lib/currency';
-import { showError } from '@/lib/errors';
+import { confirm, showError } from '@/lib/errors';
 import { cleanAmountInput, money, parseAmount } from '@/lib/format';
-import { useT } from '@/lib/i18n';
+import { t as tr, useT } from '@/lib/i18n';
 import { uuid } from '@/lib/model';
 import { parseFromLines } from '@/lib/receipt/parse';
 import { guessCategory, itemizedSplit, toShares } from '@/lib/split';
@@ -21,7 +21,7 @@ import { radius, useTheme } from '@/lib/theme';
 import type { Expense, ReceiptItem, Trip } from '@/lib/types';
 import { CurrencyPicker, CurrencyPill } from '@/ui/CurrencyPicker';
 import { DateField } from '@/ui/DateField';
-import { Avatar, AvatarStack, BottomBar, Button, Card, Divider, Empty, Field, Header, IconButton, Row, Section, Tap, Txt, haptic } from '@/ui/kit';
+import { Avatar, AvatarStack, BottomBar, Button, Card, Divider, Empty, Field, Header, IconButton, Row, Section, Tap, Txt, haptic, NumberInput } from '@/ui/kit';
 
 type Stage = 'pick' | 'reading' | 'review';
 
@@ -84,9 +84,9 @@ function Receipt({ trip, existing }: { trip: Trip; existing?: Expense }) {
         currency: parsed.currency ?? d.currency,
         date: parsed.date ?? d.date,
         items: items.length ? items : [blankItem()],
-        tax: parsed.tax ? String(parsed.tax) : '',
-        tip: parsed.tip ? String(parsed.tip) : '',
-        discount: parsed.discount ? String(parsed.discount) : '',
+        tax: parsed.tax ? parsed.tax.toFixed(currencyDecimals(parsed.currency ?? d.currency)) : '',
+        tip: parsed.tip ? parsed.tip.toFixed(currencyDecimals(parsed.currency ?? d.currency)) : '',
+        discount: parsed.discount ? parsed.discount.toFixed(currencyDecimals(parsed.currency ?? d.currency)) : '',
         printedTotal: parsed.total,
       }));
       haptic.success();
@@ -208,6 +208,11 @@ function Receipt({ trip, existing }: { trip: Trip; existing?: Expense }) {
   );
 }
 
+/** Leaving the review loses the scanned items and assignments, so ask first. */
+function confirmDiscard() {
+  confirm(tr('receipt_discard_title'), tr('receipt_discard_body'), tr('receipt_discard'), () => router.back());
+}
+
 const blankItem = (): ReceiptItem => ({ id: uuid(), name: '', price: 0, qty: 1, assignees: [] });
 
 /** Step 1: check what the scanner read (names, prices, tax, tip) against the paper receipt. */
@@ -238,7 +243,7 @@ function ItemsStep({
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <Header title={t('receipt_check')} subtitle={t('receipt_step', { n: 1 })} close />
+      <Header title={t('receipt_check')} subtitle={t('receipt_step', { n: 1 })} close onClose={confirmDiscard} />
       <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: 16, paddingBottom: 140 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
         {failed && (
           <Card style={{ backgroundColor: c.redSoft, marginBottom: 12 }}>
@@ -292,7 +297,7 @@ function ItemsStep({
                     style={{ flex: 1, color: c.text, fontSize: 16, fontWeight: '600', paddingVertical: 6 }}
                   />
                   {it.qty > 1 && <Txt v="caption">×{it.qty}</Txt>}
-                  <PriceInput value={it.price} onChange={(v) => updateItem(it.id, { price: v })} />
+                  <PriceInput value={it.price} decimals={dec} onChange={(v) => updateItem(it.id, { price: v })} />
                   <IconButton label={t('delete')} tone="clear" size={30} icon={<Trash2 size={16} color={c.text3} />} onPress={() => setDraft((d) => ({ ...d, items: d.items.filter((x) => x.id !== it.id) }))} />
                 </Row>
               </View>
@@ -428,7 +433,7 @@ function AssignStep({
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <Header title={t('receipt_assign_title')} subtitle={t('receipt_step', { n: 2 })} close right={<Tap onPress={onBack}><Txt v="sub" color={c.primary} style={{ fontWeight: '700' }}>{t('receipt_back_items')}</Txt></Tap>} />
+      <Header title={t('receipt_assign_title')} subtitle={t('receipt_step', { n: 2 })} close onClose={confirmDiscard} right={<Tap onPress={onBack}><Txt v="sub" color={c.primary} style={{ fontWeight: '700' }}>{t('receipt_back_items')}</Txt></Tap>} />
       <View style={{ backgroundColor: c.bg, paddingBottom: 6 }}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, gap: 4 }}>
           {people.map((p) => chip(p.id, label(p.id), result.amounts[p.id] ?? 0, <Avatar name={p.name} id={p.id} size={44} faded={!p.isClaimed} />))}
@@ -442,7 +447,7 @@ function AssignStep({
           )}
         </ScrollView>
         <Txt v="caption" center style={{ marginTop: 6, marginHorizontal: 24 }}>
-          {active === EVERYONE ? t('receipt_hint_everyone') : t('receipt_hint_person', { name: label(active) })}
+          {active === EVERYONE ? t('receipt_hint_everyone') : active === meId ? t('receipt_hint_me') : t('receipt_hint_person', { name: label(active) })}
         </Txt>
       </View>
       <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 8, paddingBottom: 140 }}>
@@ -554,11 +559,11 @@ function AssignStep({
   );
 }
 
-function PriceInput({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+function PriceInput({ value, decimals, onChange }: { value: number; decimals: number; onChange: (v: number) => void }) {
   const { c } = useTheme();
-  const [text, setText] = useState(value ? String(value) : '');
+  const [text, setText] = useState(value ? value.toFixed(decimals) : '');
   return (
-    <TextInput
+    <NumberInput
       value={text}
       onChangeText={(raw) => {
         const v = cleanAmountInput(raw);
@@ -567,7 +572,7 @@ function PriceInput({ value, onChange }: { value: number; onChange: (v: number) 
       }}
       placeholder="0.00"
       placeholderTextColor={c.text3}
-      keyboardType="decimal-pad"
+      
       style={{ width: 86, height: 38, borderRadius: radius.s, backgroundColor: c.surface2, color: c.text, textAlign: 'center', fontWeight: '700', fontSize: 15 }}
     />
   );
@@ -591,12 +596,12 @@ function ExtraRow({ label, value, onChange }: { label: string; value: string; on
       <Txt v="sub" style={{ flex: 1 }}>
         {label}
       </Txt>
-      <TextInput
+      <NumberInput
         value={value}
         onChangeText={(v) => onChange(cleanAmountInput(v))}
         placeholder="0.00"
         placeholderTextColor={c.text3}
-        keyboardType="decimal-pad"
+        
         style={{ width: 96, height: 38, borderRadius: radius.s, backgroundColor: c.surface2, color: c.text, textAlign: 'center', fontWeight: '700', fontSize: 15 }}
       />
     </Row>

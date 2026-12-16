@@ -11,6 +11,7 @@ import { saveName } from '@/lib/session';
 import { useApp } from '@/lib/store';
 import { useTheme } from '@/lib/theme';
 import { Avatar, AvatarStack, Button, Card, Divider, Empty, Field, Header, Row, Tap, Txt, haptic } from '@/ui/kit';
+import { openGroup } from '@/lib/nav';
 
 export default function JoinCode() {
   const { code } = useLocalSearchParams<{ code: string }>();
@@ -55,8 +56,7 @@ export default function JoinCode() {
       }
       await joinGroup(preview.trip, choice === 'new' ? undefined : choice);
       haptic.success();
-      router.dismissAll();
-      router.push(`/group/${preview.trip.id}`);
+      openGroup(preview.trip.id);
     } catch (e) {
       showError(e);
       load();
@@ -112,8 +112,7 @@ export default function JoinCode() {
             <Button
               title={t('join_open')}
               onPress={() => {
-                router.dismissAll();
-                router.push(`/group/${trip.id}`);
+                openGroup(trip.id);
               }}
             />
           </View>

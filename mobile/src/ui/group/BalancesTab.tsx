@@ -18,6 +18,7 @@ export function BalancesTab({ trip, bal, debts, meId }: { trip: Trip; bal: Recor
   const { t, rtl } = useT();
   const base = trip.baseCurrencyCode;
   const name = (id: string, fallback: string) => (id === meId ? t('you') : fallback);
+  const object = (id: string, fallback: string) => (id === meId ? t('you_object') : fallback);
   const people = [...trip.participants].sort((a, b) => (bal[b.id] ?? 0) - (bal[a.id] ?? 0));
 
   const shareReminder = (d: Debt) => {
@@ -30,7 +31,8 @@ export function BalancesTab({ trip, bal, debts, meId }: { trip: Trip; bal: Recor
     const onApp = d.from.isClaimed && !d.from.id.startsWith('unclaimed_');
     if (!onApp) return shareReminder(d);
     try {
-      await api('POST', `groups/${encodeURIComponent(trip.id)}/remind`, { to: d.from.id, amount: d.amount });
+      const r = await api<{ delivered?: boolean }>('POST', `groups/${encodeURIComponent(trip.id)}/remind`, { to: d.from.id, amount: d.amount });
+      if (!r.delivered) return shareReminder(d);
       Alert.alert(t('remind_sent_title'), t('remind_sent_body', { name: d.from.name }), [
         { text: t('remind_share_too'), onPress: () => shareReminder(d) },
         { text: t('ok'), style: 'cancel' },
@@ -68,12 +70,12 @@ export function BalancesTab({ trip, bal, debts, meId }: { trip: Trip; bal: Recor
                         <Txt v="sub" color={c.text} style={{ fontWeight: '700' }}>
                           {name(d.from.id, d.from.name)}
                         </Txt>{' '}
-                        {t(d.from.id === meId ? 'owe' : 'owes')}{' '}
+                        {t(d.from.id === meId ? 'owe' : d.to.id === meId ? 'owes_you_verb' : 'owes')}{' '}
                         <Txt v="sub" color={c.text} style={{ fontWeight: '700' }}>
-                          {name(d.to.id, d.to.name)}
+                          {object(d.to.id, d.to.name)}
                         </Txt>
                       </Txt>
-                      <Txt v="bodyStrong" color={d.from.id === meId ? c.red : d.to.id === meId ? c.green : c.text}>
+                      <Txt v="bodyStrong" numberOfLines={1} adjustsFontSizeToFit color={d.from.id === meId ? c.red : d.to.id === meId ? c.green : c.text}>
                         {money(d.amount, base)}
                       </Txt>
                     </View>

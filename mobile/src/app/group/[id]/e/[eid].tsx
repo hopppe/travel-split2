@@ -24,7 +24,7 @@ export default function ExpenseDetail() {
     return (
       <View style={{ flex: 1, backgroundColor: c.bg }}>
         <Header />
-        <Empty emoji="🫥" title={t('error_not_found')} />
+        <Empty emoji="🫥" title={t(trip ? 'expense_not_found' : 'error_not_found')} />
       </View>
     );
 
@@ -37,10 +37,10 @@ export default function ExpenseDetail() {
 
   const remove = () =>
     confirm(t('expense_delete_confirm'), t('expense_delete_body'), t('delete'), async () => {
+      router.back();
       try {
         await deleteExpense(trip.id, e.id);
         haptic.success();
-        router.back();
       } catch (err) {
         showError(err);
       }
