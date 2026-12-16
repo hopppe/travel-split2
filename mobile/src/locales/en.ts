@@ -112,6 +112,10 @@ export const en = {
   is_settled: 'is settled up',
   remind: 'Remind',
   remind_message: 'Hi {{name}}! Quick reminder from EquiSplit: you owe {{amount}} in "{{group}}". {{link}}',
+  remind_sent_title: 'Reminder sent',
+  remind_sent_body: '{{name}} got a notification.',
+  remind_share_too: 'Send a message too',
+  remind_too_soon: 'You already reminded them today. Try again tomorrow.',
 
   // insights
   insights_total: 'Group spending',
@@ -192,6 +196,20 @@ export const en = {
   receipt_manual: 'Enter by hand',
   receipt_assign_all: 'All to {{name}}',
   receipt_photo: 'Receipt photo',
+  receipt_check: 'Check the receipt',
+  receipt_check_hint: 'Fix anything the scan got wrong. Prices should match the paper receipt.',
+  receipt_step: 'Step {{n}} of 2',
+  receipt_next: 'Next: who had what',
+  receipt_assign_title: 'Who had what?',
+  receipt_back_items: 'Items',
+  receipt_hint_person: 'Tap everything {{name}} had. Tap again to remove.',
+  receipt_hint_everyone: 'Tap items everyone shared, like starters or water.',
+  receipt_unassigned: { one: '1 item has no one yet. It will be split between everyone.', other: '{{count}} items have no one yet. They will be split between everyone.' },
+  receipt_not_assigned: 'No one yet',
+  receipt_shared_all: 'Shared by everyone',
+  receipt_each: '{{amount}} each',
+  receipt_split_units: 'Split into {{count}}',
+  receipt_extras_note: 'Tax, tip and discounts are shared in proportion to what each person had.',
 
   // settle
   settle_title: 'Record a payment',

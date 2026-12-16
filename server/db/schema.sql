@@ -58,3 +58,12 @@ create table if not exists password_resets (
   created_at timestamptz not null default now()
 );
 create index if not exists password_resets_user_idx on password_resets(user_id);
+
+-- One payment reminder per person pair per group every 12 hours.
+create table if not exists reminders (
+  group_id text not null,
+  from_user text not null,
+  to_user text not null,
+  sent_at timestamptz not null default now(),
+  primary key (group_id, from_user, to_user)
+);

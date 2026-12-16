@@ -1,14 +1,14 @@
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
-import { AlertTriangle, Camera, CheckCircle2, ImageIcon, PenLine, Plus, Trash2, Users } from 'lucide-react-native';
+import { AlertTriangle, Camera, Check, CheckCircle2, ImageIcon, PenLine, Plus, Trash2, Users, X } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, ScrollView, TextInput, View } from 'react-native';
 import DocumentScanner from 'react-native-document-scanner-plugin';
 import { recognize } from 'receipt-ocr';
 
 import { saveExpense } from '@/lib/actions';
-import { meIn } from '@/lib/balances';
+import { allocate, meIn } from '@/lib/balances';
 import { currencyDecimals } from '@/lib/currency';
 import { showError } from '@/lib/errors';
 import { cleanAmountInput, money, parseAmount } from '@/lib/format';
@@ -21,7 +21,7 @@ import { radius, useTheme } from '@/lib/theme';
 import type { Expense, ReceiptItem, Trip } from '@/lib/types';
 import { CurrencyPicker, CurrencyPill } from '@/ui/CurrencyPicker';
 import { DateField } from '@/ui/DateField';
-import { Avatar, BottomBar, Button, Card, Divider, Empty, Field, Header, IconButton, Row, Section, Tap, Txt, haptic } from '@/ui/kit';
+import { Avatar, AvatarStack, BottomBar, Button, Card, Divider, Empty, Field, Header, IconButton, Row, Section, Tap, Txt, haptic } from '@/ui/kit';
 
 type Stage = 'pick' | 'reading' | 'review';
 
@@ -67,6 +67,7 @@ function Receipt({ trip, existing }: { trip: Trip; existing?: Expense }) {
   const [payer, setPayer] = useState(existing?.paidBy.id ?? me?.id ?? trip.participants[0].id);
   const [pickCur, setPickCur] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<'items' | 'assign'>('items');
 
   const read = async (uri: string) => {
     setStage('reading');
@@ -82,7 +83,7 @@ function Receipt({ trip, existing }: { trip: Trip; existing?: Expense }) {
         title: parsed.merchant ? titleCase(parsed.merchant) : d.title,
         currency: parsed.currency ?? d.currency,
         date: parsed.date ?? d.date,
-        items: items.length ? items : [{ id: uuid(), name: '', price: 0, qty: 1, assignees: [] }],
+        items: items.length ? items : [blankItem()],
         tax: parsed.tax ? String(parsed.tax) : '',
         tip: parsed.tip ? String(parsed.tip) : '',
         discount: parsed.discount ? String(parsed.discount) : '',
@@ -152,104 +153,92 @@ function Receipt({ trip, existing }: { trip: Trip; existing?: Expense }) {
       </View>
     );
 
+  const save = async () => {
+    const dec = currencyDecimals(draft.currency);
+    const items = draft.items.filter((i) => i.name.trim() || i.price > 0).map((i) => ({ ...i, name: i.name.trim() || t('receipt_item_name') }));
+    const extras = { tax: parseAmount(draft.tax), tip: parseAmount(draft.tip), discount: parseAmount(draft.discount) };
+    const r = itemizedSplit(items, trip.participants.map((p) => p.id), extras, dec);
+    if (!items.length || r.total <= 0) return Alert.alert(t('expense_need_amount'));
+    const title = draft.title.trim() || t('scan_receipt');
+    const e: Expense = {
+      id: existing?.id ?? uuid(),
+      title,
+      description: '',
+      amount: r.total,
+      date: draft.date,
+      category: existing?.category ?? guessCategory(title) ?? 'Food',
+      paidBy: trip.participants.find((p) => p.id === payer)!,
+      shares: toShares(r.amounts, trip.participants, r.total),
+      currencyCode: draft.currency,
+      splitMode: 'items',
+      items,
+      tax: extras.tax || null,
+      tip: extras.tip || null,
+      note: existing?.note ?? null,
+    };
+    setBusy(true);
+    try {
+      await saveExpense(trip.id, e);
+      haptic.success();
+      router.back();
+    } catch (err) {
+      showError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (step === 'assign')
+    return <AssignStep trip={trip} meId={me?.id} draft={draft} setDraft={setDraft} payer={payer} setPayer={setPayer} busy={busy} onBack={() => setStep('items')} onSave={save} />;
+
   return (
-    <Review
-      trip={trip}
-      meId={me?.id}
+    <ItemsStep
       draft={draft}
       setDraft={setDraft}
       failed={failed}
-      payer={payer}
-      setPayer={setPayer}
-      busy={busy}
       onPickCurrency={() => setPickCur(true)}
-      onSave={async () => {
-        const dec = currencyDecimals(draft.currency);
-        const items = draft.items.filter((i) => i.name.trim() || i.price > 0).map((i) => ({ ...i, name: i.name.trim() || t('receipt_item_name') }));
-        const extras = { tax: parseAmount(draft.tax), tip: parseAmount(draft.tip), discount: parseAmount(draft.discount) };
-        const r = itemizedSplit(items, trip.participants.map((p) => p.id), extras, dec);
-        if (!items.length || r.total <= 0) return Alert.alert(t('expense_need_amount'));
-        const title = draft.title.trim() || t('scan_receipt');
-        const e: Expense = {
-          id: existing?.id ?? uuid(),
-          title,
-          description: '',
-          amount: r.total,
-          date: draft.date,
-          category: existing?.category ?? guessCategory(title) ?? 'Food',
-          paidBy: trip.participants.find((p) => p.id === payer)!,
-          shares: toShares(r.amounts, trip.participants, r.total),
-          currencyCode: draft.currency,
-          splitMode: 'items',
-          items,
-          tax: extras.tax || null,
-          tip: extras.tip || null,
-          note: existing?.note ?? null,
-        };
-        setBusy(true);
-        try {
-          await saveExpense(trip.id, e);
-          haptic.success();
-          router.back();
-        } catch (err) {
-          showError(err);
-        } finally {
-          setBusy(false);
-        }
+      onNext={() => {
+        const kept = draft.items.filter((i) => i.name.trim() || i.price > 0);
+        if (!kept.length) return Alert.alert(t('expense_need_amount'));
+        setDraft((d) => ({ ...d, items: kept }));
+        setStep('assign');
       }}
       pickerEl={<CurrencyPicker visible={pickCur} value={draft.currency} onClose={() => setPickCur(false)} onPick={(code) => setDraft((d) => ({ ...d, currency: code }))} recent={[trip.baseCurrencyCode]} />}
     />
   );
 }
 
-function Review({
-  trip,
-  meId,
+const blankItem = (): ReceiptItem => ({ id: uuid(), name: '', price: 0, qty: 1, assignees: [] });
+
+/** Step 1: check what the scanner read (names, prices, tax, tip) against the paper receipt. */
+function ItemsStep({
   draft,
   setDraft,
   failed,
-  payer,
-  setPayer,
-  busy,
-  onSave,
+  onNext,
   onPickCurrency,
   pickerEl,
 }: {
-  trip: Trip;
-  meId?: string;
   draft: Draft;
   setDraft: React.Dispatch<React.SetStateAction<Draft>>;
   failed: boolean;
-  payer: string;
-  setPayer: (id: string) => void;
-  busy: boolean;
-  onSave: () => void;
+  onNext: () => void;
   onPickCurrency: () => void;
   pickerEl: React.ReactNode;
 }) {
   const { c } = useTheme();
   const { t } = useT();
-  const people = trip.participants;
+  const [zoom, setZoom] = useState(false);
   const cur = draft.currency;
   const dec = currencyDecimals(cur);
   const extras = { tax: parseAmount(draft.tax), tip: parseAmount(draft.tip), discount: parseAmount(draft.discount) };
-  const result = useMemo(() => itemizedSplit(draft.items, people.map((p) => p.id), extras, dec), [draft.items, people, extras.tax, extras.tip, extras.discount, dec]); // eslint-disable-line react-hooks/exhaustive-deps
+  const result = itemizedSplit(draft.items, ['x'], extras, dec);
   const matches = draft.printedTotal !== null && Math.abs(result.total - draft.printedTotal) < 0.02;
-  const label = (id: string) => (id === meId ? t('you') : (people.find((p) => p.id === id)?.name ?? ''));
-
   const updateItem = (id: string, patch: Partial<ReceiptItem>) => setDraft((d) => ({ ...d, items: d.items.map((i) => (i.id === id ? { ...i, ...patch } : i)) }));
-  const toggle = (itemId: string, pid: string) => {
-    haptic.tap();
-    setDraft((d) => ({
-      ...d,
-      items: d.items.map((i) => (i.id === itemId ? { ...i, assignees: i.assignees.includes(pid) ? i.assignees.filter((x) => x !== pid) : [...i.assignees, pid] } : i)),
-    }));
-  };
-  const assignAll = (pid: string) => setDraft((d) => ({ ...d, items: d.items.map((i) => ({ ...i, assignees: [pid] })) }));
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <Header title={t('receipt_review')} close />
+      <Header title={t('receipt_check')} subtitle={t('receipt_step', { n: 1 })} close />
       <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: 16, paddingBottom: 140 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
         {failed && (
           <Card style={{ backgroundColor: c.redSoft, marginBottom: 12 }}>
@@ -262,7 +251,11 @@ function Review({
           </Card>
         )}
         <Row gap={12}>
-          {draft.image && <Image source={{ uri: draft.image }} style={{ width: 56, height: 72, borderRadius: 10, backgroundColor: c.surface2 }} contentFit="cover" accessibilityLabel={t('receipt_photo')} />}
+          {draft.image && (
+            <Tap onPress={() => setZoom(true)} accessibilityLabel={t('receipt_photo')}>
+              <Image source={{ uri: draft.image }} style={{ width: 56, height: 72, borderRadius: 10, backgroundColor: c.surface2 }} contentFit="cover" />
+            </Tap>
+          )}
           <Field containerStyle={{ flex: 1 }} placeholder={t('expense_title_placeholder')} value={draft.title} onChangeText={(v) => setDraft((d) => ({ ...d, title: v }))} maxLength={80} />
           <CurrencyPill code={cur} onPress={onPickCurrency} />
         </Row>
@@ -273,7 +266,7 @@ function Review({
         <Section
           title={draft.items.length ? t('receipt_found', { count: draft.items.length }) : t('expense_items')}
           right={
-            <Tap onPress={() => setDraft((d) => ({ ...d, items: [...d.items, { id: uuid(), name: '', price: 0, qty: 1, assignees: [] }] }))}>
+            <Tap onPress={() => setDraft((d) => ({ ...d, items: [...d.items, blankItem()] }))}>
               <Row gap={4}>
                 <Plus size={16} color={c.primary} />
                 <Txt v="sub" color={c.primary} style={{ fontWeight: '700' }}>
@@ -284,21 +277,13 @@ function Review({
           }
         >
           <Txt v="caption" style={{ marginBottom: 10, marginHorizontal: 4 }}>
-            {t('receipt_tap_people')}
+            {t('receipt_check_hint')}
           </Txt>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16, marginBottom: 10 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
-            {people.map((p) => (
-              <Tap key={p.id} onPress={() => assignAll(p.id)} style={{ paddingHorizontal: 12, height: 32, borderRadius: 16, backgroundColor: c.surface, justifyContent: 'center' }}>
-                <Txt v="caption" color={c.text}>
-                  {t('receipt_assign_all', { name: label(p.id) })}
-                </Txt>
-              </Tap>
-            ))}
-          </ScrollView>
-          <View style={{ gap: 10 }}>
-            {draft.items.map((it) => (
-              <Card key={it.id} style={{ padding: 12 }}>
-                <Row gap={8}>
+          <Card padded={false}>
+            {draft.items.map((it, i) => (
+              <View key={it.id}>
+                {i > 0 && <Divider inset={16} />}
+                <Row gap={8} style={{ paddingHorizontal: 12, paddingVertical: 8 }}>
                   <TextInput
                     value={it.name}
                     onChangeText={(v) => updateItem(it.id, { name: v })}
@@ -310,29 +295,9 @@ function Review({
                   <PriceInput value={it.price} onChange={(v) => updateItem(it.id, { price: v })} />
                   <IconButton label={t('delete')} tone="clear" size={30} icon={<Trash2 size={16} color={c.text3} />} onPress={() => setDraft((d) => ({ ...d, items: d.items.filter((x) => x.id !== it.id) }))} />
                 </Row>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingTop: 8 }}>
-                  {it.assignees.length === 0 && (
-                    <View style={{ height: 34, paddingHorizontal: 10, borderRadius: 17, backgroundColor: c.primarySoft, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                      <Users size={14} color={c.primary} />
-                      <Txt v="caption" color={c.primary} style={{ fontWeight: '700' }}>
-                        {t('receipt_everyone')}
-                      </Txt>
-                    </View>
-                  )}
-                  {people.map((p) => {
-                    const on = it.assignees.includes(p.id);
-                    return (
-                      <Tap key={p.id} onPress={() => toggle(it.id, p.id)} accessibilityLabel={label(p.id)} accessibilityState={{ selected: on }} style={{ opacity: on || it.assignees.length === 0 ? 1 : 0.35 }}>
-                        <View style={{ borderRadius: 19, borderWidth: 2, borderColor: on ? c.primary : 'transparent', padding: 1 }}>
-                          <Avatar name={p.name} id={p.id} size={30} faded={!p.isClaimed && !on} />
-                        </View>
-                      </Tap>
-                    );
-                  })}
-                </ScrollView>
-              </Card>
+              </View>
             ))}
-          </View>
+          </Card>
         </Section>
 
         <Section>
@@ -358,6 +323,187 @@ function Review({
             )}
           </Card>
         </Section>
+      </ScrollView>
+      <BottomBar>
+        <Button title={t('receipt_next')} onPress={onNext} disabled={result.total <= 0} />
+      </BottomBar>
+      {pickerEl}
+      {draft.image && (
+        <Modal visible={zoom} animationType="fade" onRequestClose={() => setZoom(false)}>
+          <View style={{ flex: 1, backgroundColor: '#000' }}>
+            <Image source={{ uri: draft.image }} style={{ flex: 1 }} contentFit="contain" />
+            <View style={{ position: 'absolute', top: 56, end: 20 }}>
+              <IconButton label={t('close')} tone="soft" icon={<X size={20} color={c.text} />} onPress={() => setZoom(false)} />
+            </View>
+          </View>
+        </Modal>
+      )}
+    </View>
+  );
+}
+
+const EVERYONE = '__all__';
+
+/** Step 2: pick a person, then tap everything they had. The way you would do it at the table. */
+function AssignStep({
+  trip,
+  meId,
+  draft,
+  setDraft,
+  payer,
+  setPayer,
+  busy,
+  onBack,
+  onSave,
+}: {
+  trip: Trip;
+  meId?: string;
+  draft: Draft;
+  setDraft: React.Dispatch<React.SetStateAction<Draft>>;
+  payer: string;
+  setPayer: (id: string) => void;
+  busy: boolean;
+  onBack: () => void;
+  onSave: () => void;
+}) {
+  const { c } = useTheme();
+  const { t } = useT();
+  const people = trip.participants;
+  const ids = people.map((p) => p.id);
+  const [active, setActive] = useState<string>(meId ?? people[0].id);
+  const cur = draft.currency;
+  const dec = currencyDecimals(cur);
+  const extras = { tax: parseAmount(draft.tax), tip: parseAmount(draft.tip), discount: parseAmount(draft.discount) };
+  const result = useMemo(() => itemizedSplit(draft.items, ids, extras, dec), [draft.items, ids.join(), extras.tax, extras.tip, extras.discount, dec]); // eslint-disable-line react-hooks/exhaustive-deps
+  const label = (id: string) => (id === meId ? t('you') : (people.find((p) => p.id === id)?.name ?? ''));
+  const unassigned = draft.items.filter((i) => !i.assignees.some((a) => ids.includes(a))).length;
+  const sharedByAll = (it: ReceiptItem) => ids.every((id) => it.assignees.includes(id));
+
+  const tapItem = (it: ReceiptItem) => {
+    haptic.tap();
+    setDraft((d) => ({
+      ...d,
+      items: d.items.map((i) => {
+        if (i.id !== it.id) return i;
+        if (active === EVERYONE) return { ...i, assignees: sharedByAll(i) ? [] : [...ids] };
+        return { ...i, assignees: i.assignees.includes(active) ? i.assignees.filter((x) => x !== active) : [...i.assignees, active] };
+      }),
+    }));
+  };
+
+  /** "2 x Burger 60" becomes two 30 lines, so each burger can go to a different person. */
+  const splitUnits = (it: ReceiptItem) => {
+    haptic.tap();
+    const parts = allocate(it.price, Array(it.qty).fill(1), dec);
+    const base = it.name.replace(/^\s*\d+\s*[x×]\s*/i, '');
+    setDraft((d) => ({
+      ...d,
+      items: d.items.flatMap((i) => (i.id === it.id ? parts.map((price, n) => ({ id: n === 0 ? i.id : uuid(), name: base, price, qty: 1, assignees: n === 0 ? i.assignees : [] })) : [i])),
+    }));
+  };
+
+  const chip = (id: string, name: string, amount: number | null, avatar: React.ReactNode) => {
+    const on = active === id;
+    return (
+      <Tap
+        key={id}
+        onPress={() => {
+          haptic.tap();
+          setActive(id);
+        }}
+        accessibilityLabel={name}
+        accessibilityState={{ selected: on }}
+        style={{ alignItems: 'center', width: 76, gap: 4, paddingVertical: 8, borderRadius: radius.m, backgroundColor: on ? c.primarySoft : 'transparent' }}
+      >
+        <View style={{ padding: 2, borderRadius: 26, borderWidth: 2.5, borderColor: on ? c.primary : 'transparent' }}>{avatar}</View>
+        <Txt v="caption" numberOfLines={1} color={on ? c.primary : c.text} style={{ fontWeight: on ? '800' : '600' }}>
+          {name}
+        </Txt>
+        <Txt v="caption" numberOfLines={1} color={c.text2} style={{ fontSize: 11 }}>
+          {amount === null ? ' ' : money(amount, cur)}
+        </Txt>
+      </Tap>
+    );
+  };
+
+  return (
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <Header title={t('receipt_assign_title')} subtitle={t('receipt_step', { n: 2 })} close right={<Tap onPress={onBack}><Txt v="sub" color={c.primary} style={{ fontWeight: '700' }}>{t('receipt_back_items')}</Txt></Tap>} />
+      <View style={{ backgroundColor: c.bg, paddingBottom: 6 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, gap: 4 }}>
+          {people.map((p) => chip(p.id, label(p.id), result.amounts[p.id] ?? 0, <Avatar name={p.name} id={p.id} size={44} faded={!p.isClaimed} />))}
+          {chip(
+            EVERYONE,
+            t('receipt_everyone'),
+            null,
+            <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
+              <Users size={20} color={c.primary} />
+            </View>,
+          )}
+        </ScrollView>
+        <Txt v="caption" center style={{ marginTop: 6, marginHorizontal: 24 }}>
+          {active === EVERYONE ? t('receipt_hint_everyone') : t('receipt_hint_person', { name: label(active) })}
+        </Txt>
+      </View>
+      <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 8, paddingBottom: 140 }}>
+        {unassigned > 0 && (
+          <Row gap={8} style={{ backgroundColor: c.amberSoft, borderRadius: radius.m, padding: 12, marginBottom: 12 }}>
+            <AlertTriangle size={16} color={c.amber} />
+            <Txt v="caption" color={c.amberText} style={{ flex: 1, fontWeight: '600' }}>
+              {t('receipt_unassigned', { count: unassigned })}
+            </Txt>
+          </Row>
+        )}
+        <View style={{ gap: 8 }}>
+          {draft.items.map((it) => {
+            const who = it.assignees.filter((a) => ids.includes(a));
+            const all = who.length === ids.length && ids.length > 1;
+            const mine = active !== EVERYONE && who.includes(active);
+            const lit = mine || (active === EVERYONE && all);
+            return (
+              <Card key={it.id} onPress={() => tapItem(it)} style={{ padding: 14, borderWidth: 2, borderColor: lit ? c.primary : 'transparent', backgroundColor: lit ? c.primarySoft : c.surface }}>
+                <Row gap={10}>
+                  <View style={{ flex: 1, gap: 6 }}>
+                    <Txt v="bodyStrong" numberOfLines={2}>
+                      {it.qty > 1 ? `${it.qty}× ` : ''}
+                      {it.name || t('receipt_item_name')}
+                    </Txt>
+                    {who.length === 0 ? (
+                      <Txt v="caption" color={c.amberText} style={{ fontWeight: '600' }}>
+                        {t('receipt_not_assigned')}
+                      </Txt>
+                    ) : all ? (
+                      <Row gap={4}>
+                        <Users size={14} color={c.text2} />
+                        <Txt v="caption">{t('receipt_shared_all')}</Txt>
+                      </Row>
+                    ) : (
+                      <Row gap={8}>
+                        <AvatarStack people={people.filter((p) => who.includes(p.id))} size={22} max={5} />
+                        <Txt v="caption" numberOfLines={1} style={{ flex: 1 }}>
+                          {who.length > 1 ? t('receipt_each', { amount: money(it.price / who.length, cur) }) : label(who[0])}
+                        </Txt>
+                      </Row>
+                    )}
+                  </View>
+                  <View style={{ alignItems: 'flex-end', gap: 6 }}>
+                    <Txt v="bodyStrong">{money(it.price, cur)}</Txt>
+                    {it.qty > 1 && it.qty <= 20 && (
+                      <Tap onPress={() => splitUnits(it)} style={{ paddingHorizontal: 10, height: 28, borderRadius: 14, backgroundColor: c.surface2, justifyContent: 'center' }}>
+                        <Txt v="caption" color={c.primary} style={{ fontWeight: '700' }}>
+                          {t('receipt_split_units', { count: it.qty })}
+                        </Txt>
+                      </Tap>
+                    )}
+                  </View>
+                  <View style={{ width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: lit ? c.primary : c.line, backgroundColor: lit ? c.primary : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                    {lit && <Check size={15} color="#fff" strokeWidth={3} />}
+                  </View>
+                </Row>
+              </Card>
+            );
+          })}
+        </View>
 
         <Section title={t('receipt_per_person')}>
           <Card padded={false}>
@@ -375,6 +521,11 @@ function Review({
                   </Row>
                 </View>
               ))}
+            {(extras.tax > 0 || extras.tip > 0 || extras.discount > 0) && (
+              <Txt v="caption" style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
+                {t('receipt_extras_note')}
+              </Txt>
+            )}
           </Card>
         </Section>
 
@@ -399,7 +550,6 @@ function Review({
       <BottomBar>
         <Button title={`${t('receipt_continue')} · ${money(result.total, cur)}`} onPress={onSave} loading={busy} disabled={result.total <= 0} />
       </BottomBar>
-      {pickerEl}
     </View>
   );
 }

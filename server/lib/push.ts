@@ -135,3 +135,17 @@ async function send(job: Job, actorId: string) {
     if (dead.length) await sql`delete from push_tokens where token = any(${dead})`;
   }
 }
+
+/** A nudge from one member to another who owes them money. */
+export async function sendReminder(group: Doc, from: { id: string; name: string }, to: Member, amount: number) {
+  const trip = String(group.name ?? '');
+  const amt = fmt(amount, group.baseCurrencyCode);
+  await send(
+    {
+      to: [to],
+      build: (lang) => ({ title: render(lang, 'notification_reminder_title'), body: render(lang, 'notification_reminder_body', { name: from.name, amount: amt, trip }) }),
+      data: { type: 'reminder', tripId: String(group.id) },
+    },
+    from.id,
+  );
+}

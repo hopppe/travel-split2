@@ -54,7 +54,7 @@ function GroupBody({ trip }: { trip: Trip }) {
     if (tab !== 'expenses') return [];
     const s = q.trim().toLowerCase();
     const sorted = [...trip.expenses]
-      .filter((e) => !s || e.title.toLowerCase().includes(s) || e.paidBy.name.toLowerCase().includes(s) || (e.note ?? '').toLowerCase().includes(s))
+      .filter((e) => !s || e.title.toLowerCase().includes(s) || e.paidBy.name.toLowerCase().includes(s) || (e.note ?? '').toLowerCase().includes(s) || (e.items ?? []).some((i) => i.name.toLowerCase().includes(s)))
       .sort((a, b) => b.date.getTime() - a.date.getTime() || (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0));
     const out: ListItem[] = [];
     let last = '';

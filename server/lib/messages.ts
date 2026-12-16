@@ -1,6 +1,8 @@
 // Push notification templates (ported from functions/utils/localization.js).
 export const messages: Record<string, Record<string, string>> = {
   "en": {
+    "notification_reminder_title": "Payment reminder",
+    "notification_reminder_body": "{name} reminded you that you owe {amount} in {trip}",
     "notification_expense_added_title": "New Expense",
     "notification_expense_added_body": "{name} added {title} - {amount} in {trip}",
     "notification_expense_updated_title": "Expense Updated",
@@ -27,6 +29,8 @@ export const messages: Record<string, Record<string, string>> = {
     "notification_expense_updated_body": "تم تحديث {title} إلى {amount} في {trip}",
     "notification_expense_deleted_title": "حذف المصروف",
     "notification_expense_deleted_body": "تم حذف {title} من {trip}",
+    "notification_reminder_title": "تذكير بالدفع",
+    "notification_reminder_body": "يذكّرك {name} بأن عليك {amount} في {trip}",
     "notification_payment_received_title": "تم استلام الدفع",
     "notification_payment_received_body": "دفع لك {name} {amount} في {trip}",
     "notification_balance_settled_title": "تم تسوية الرصيد",

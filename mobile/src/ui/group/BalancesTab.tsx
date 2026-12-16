@@ -1,6 +1,8 @@
 import { router } from 'expo-router';
 import { ArrowRight, BellRing } from 'lucide-react-native';
-import { Share, View } from 'react-native';
+import { Alert, Share, View } from 'react-native';
+
+import { AppError, api } from '@/lib/api';
 
 import type { Debt } from '@/lib/balances';
 import { shareUrl } from '@/lib/invite';
@@ -18,9 +20,29 @@ export function BalancesTab({ trip, bal, debts, meId }: { trip: Trip; bal: Recor
   const name = (id: string, fallback: string) => (id === meId ? t('you') : fallback);
   const people = [...trip.participants].sort((a, b) => (bal[b.id] ?? 0) - (bal[a.id] ?? 0));
 
-  const remind = (d: Debt) => {
+  const shareReminder = (d: Debt) => {
     const msg = t('remind_message', { name: d.from.name.split(' ')[0], amount: money(d.amount, base), group: trip.name, link: shareUrl(trip.inviteCode) });
     Share.share({ message: msg }).catch(() => {});
+  };
+
+  /** People on the app get a push notification; anyone else gets a message you can send yourself. */
+  const remind = async (d: Debt) => {
+    const onApp = d.from.isClaimed && !d.from.id.startsWith('unclaimed_');
+    if (!onApp) return shareReminder(d);
+    try {
+      await api('POST', `groups/${encodeURIComponent(trip.id)}/remind`, { to: d.from.id, amount: d.amount });
+      Alert.alert(t('remind_sent_title'), t('remind_sent_body', { name: d.from.name }), [
+        { text: t('remind_share_too'), onPress: () => shareReminder(d) },
+        { text: t('ok'), style: 'cancel' },
+      ]);
+    } catch (e) {
+      if (e instanceof AppError && e.code === 'too_soon') {
+        Alert.alert(t('remind_too_soon'), undefined, [
+          { text: t('remind_share_too'), onPress: () => shareReminder(d) },
+          { text: t('ok'), style: 'cancel' },
+        ]);
+      } else shareReminder(d);
+    }
   };
 
   return (

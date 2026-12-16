@@ -20,7 +20,8 @@ import { firebasePasswordSignIn, firestoreTripsFor, verifyIdToken } from '../lib
 import { deleteGroup, groupByCode, groupById, importLegacy, listGroups, moveUserGroups, releaseUserGroups, renameInGroups, saveGroup } from '../lib/groups.js';
 import { ApiError, body, json, optStr, str } from '../lib/http.js';
 import { mailReady, resetEmail, sendMail } from '../lib/mail.js';
-import { notifyChange } from '../lib/push.js';
+import { notifyChange, sendReminder } from '../lib/push.js';
+import { userIdOf } from '../lib/rules.js';
 import { randomBytes } from 'node:crypto';
 
 type Handler = (req: Request, params: string[]) => Promise<Response>;
@@ -42,6 +43,7 @@ const routes: [string, RegExp, Handler][] = [
   ['GET', /^groups\/([\w-]{1,80})$/, group],
   ['PUT', /^groups\/([\w-]{1,80})$/, putGroup],
   ['DELETE', /^groups\/([\w-]{1,80})$/, removeGroup],
+  ['POST', /^groups\/([\w-]{1,80})\/remind$/, remind],
   ['GET', /^invites\/([\w-]{1,80})$/, invite],
   ['GET', /^health$/, async () => json({ ok: true })],
 ];
@@ -271,6 +273,30 @@ async function putGroup(req: Request, [id]: string[]) {
 async function removeGroup(req: Request, [id]: string[]) {
   const user = await requireUser(req);
   await deleteGroup(user.id, id);
+  return json({ ok: true });
+}
+
+async function remind(req: Request, [id]: string[]) {
+  const user = await requireUser(req);
+  const b = await body(req);
+  const toId = str(b.to, 'to', 200);
+  const amount = Number(b.amount);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 1e9) throw new ApiError(400, 'invalid_amount');
+  const group = await groupById(user.id, id);
+  const members: any[] = group.participants ?? [];
+  const me = members.find((m) => userIdOf(m) === user.id);
+  if (!me) throw new ApiError(403, 'forbidden');
+  const target = members.find((m) => m.id === toId);
+  const targetUser = userIdOf(target);
+  if (!target || !targetUser) throw new ApiError(400, 'not_on_app');
+  if (targetUser === user.id) throw new ApiError(400, 'invalid');
+  const fresh = await sql`
+    insert into reminders (group_id, from_user, to_user) values (${id}, ${user.id}, ${targetUser})
+    on conflict (group_id, from_user, to_user) do update set sent_at = now()
+      where reminders.sent_at < now() - interval '12 hours'
+    returning 1`;
+  if (!fresh.length) throw new ApiError(429, 'too_soon');
+  await sendReminder(group, { id: user.id, name: me.name || user.name }, target, amount);
   return json({ ok: true });
 }
 
