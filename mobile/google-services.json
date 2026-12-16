@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "802674693833",
+    "project_id": "travel-split-b16a0",
+    "storage_bucket": "travel-split-b16a0.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:802674693833:android:0a0a414278e8aa80c41f18",
+        "android_client_info": {
+          "package_name": "com.ingenuitylabsllc.freesplitapp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB7Qvi4eHqVWdJGQoRpRWvrEwKBSv-mflI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
