@@ -12,8 +12,8 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "com.ingenuitylabsllc.freesplitapp",
-      "buildNumber": "20",
-      "supportsTablet": true,
+      "buildNumber": "21",
+      "supportsTablet": false,
       "appleTeamId": "AJ4TDM8U35",
       "googleServicesFile": "./GoogleService-Info.plist",
       "associatedDomains": [
