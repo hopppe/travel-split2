@@ -78,6 +78,11 @@ export function SocialSignIn({ onDone, name }: { onDone: () => void; name?: stri
         return true;
       } catch (e: any) {
         if (e?.code === 'ERR_REQUEST_CANCELED') return false;
+        // No Apple Account on the device: iOS already showed its own "sign in in Settings" alert.
+        if (e?.code === 'ERR_REQUEST_UNKNOWN') {
+          console.warn('Apple sign-in unavailable', e);
+          return false;
+        }
         throw e;
       }
     });
@@ -128,6 +133,18 @@ export function SocialSignIn({ onDone, name }: { onDone: () => void; name?: stri
           {err}
         </Txt>
       )}
+    </View>
+  );
+}
+
+/** A thin "—— label ——" divider between sign-in options. */
+export function OrDivider({ label }: { label: string }) {
+  const { c } = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <View style={{ flex: 1, height: 1, backgroundColor: c.line }} />
+      <Txt v="caption">{label}</Txt>
+      <View style={{ flex: 1, height: 1, backgroundColor: c.line }} />
     </View>
   );
 }

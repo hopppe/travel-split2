@@ -33,15 +33,17 @@ export const en = {
   err_reset_unavailable: "Password reset by email isn't available for this account yet. Contact us from Settings > Send feedback.",
 
   // welcome
-  welcome_title: 'Split costs with friends,\nthe easy way',
-  welcome_sub: 'Track shared expenses on trips, at home or anywhere. Everyone sees the same balances in real time.',
+  welcome_title: 'Split the bill,\nnot the friendship',
+  welcome_sub: 'Free, simple expense tracking for trips, roommates and nights out.',
   welcome_name_label: 'What should friends call you?',
+  welcome_name_title: 'What should friends call you?',
+  welcome_name_sub: 'No account needed. Your name is all it takes to start a group.',
   welcome_name_placeholder: 'Your name',
   welcome_start: 'Get started',
+  welcome_continue: 'Continue',
   welcome_have_account: 'I already have an account',
-  welcome_point_1: 'Scan receipts and split by item',
-  welcome_point_2: 'Any currency, converted for you',
-  welcome_point_3: 'Join a group with one link',
+  welcome_or_sign_in: 'or sign in',
+  welcome_sign_in_why: 'Optional. Signing in keeps your groups safe on any phone.',
 
   // home
   home_overall: 'Overall',
@@ -293,7 +295,7 @@ export const en = {
   settings_signed_in_as: 'Signed in as {{email}}',
   settings_signed_in_with: 'Signed in with {{provider}}',
   continue_with_google: 'Continue with Google',
-  or_email: 'or use email',
+  or_email: 'or with email',
   err_social_token: "Couldn't confirm that sign-in. Try again.",
   settings_sign_out: 'Sign out',
   settings_sign_out_guest_warning: 'You are using a guest account. If you sign out you will lose access to your groups unless you back up with email first.',
@@ -322,8 +324,8 @@ export const en = {
   restart_for_rtl: 'Restart the app to finish switching the layout direction.',
 
   // account
-  account_create_title: 'Back up your groups',
-  account_create_sub: 'Your groups stay exactly as they are. You can sign in on any phone.',
+  account_create_title: 'Keep your groups safe',
+  account_create_sub: 'Sign in once and your groups follow you to any phone. Nothing changes in them.',
   account_sign_in_title: 'Welcome back',
   account_sign_in_sub: 'Sign in to get your groups. Groups on this phone come with you.',
   email: 'Email',

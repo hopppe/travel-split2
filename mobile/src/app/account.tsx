@@ -6,7 +6,7 @@ import { errorText } from '@/lib/errors';
 import { useT } from '@/lib/i18n';
 import { createAccount, resetPassword, signInWithEmail } from '@/lib/session';
 import { useTheme } from '@/lib/theme';
-import { SocialSignIn } from '@/ui/SocialSignIn';
+import { OrDivider, SocialSignIn } from '@/ui/SocialSignIn';
 import { Button, Field, Header, Txt, haptic } from '@/ui/kit';
 import { goHome } from '@/lib/nav';
 
@@ -52,17 +52,19 @@ export default function Account() {
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <Header close />
-      <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: 20, gap: 14 }} keyboardShouldPersistTaps="handled">
-        <Txt v="title">{mode === 'create' ? t('account_create_title') : t('account_sign_in_title')}</Txt>
-        <Txt v="body" color={c.text2}>
+      <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 40, gap: 14 }} keyboardShouldPersistTaps="handled">
+        <Txt v="title" style={{ fontSize: 32, lineHeight: 38 }}>
+          {mode === 'create' ? t('account_create_title') : t('account_sign_in_title')}
+        </Txt>
+        <Txt v="body" color={c.text2} style={{ lineHeight: 22 }}>
           {mode === 'create' ? t('account_create_sub') : t('account_sign_in_sub')}
         </Txt>
-        <View style={{ marginTop: 10 }}>
+        <View style={{ marginTop: 14 }}>
           <SocialSignIn onDone={goHome} />
         </View>
-        <Txt v="caption" style={{ textAlign: 'center', marginTop: 4 }}>
-          {t('or_email')}
-        </Txt>
+        <View style={{ marginVertical: 6 }}>
+          <OrDivider label={t('or_email')} />
+        </View>
         <Field label={t('email')} value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" />
         <Field
           label={t('password')}
