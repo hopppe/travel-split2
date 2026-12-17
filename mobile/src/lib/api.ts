@@ -57,7 +57,9 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
   }
   if (!res.ok) {
     const code = typeof data?.error === 'string' ? data.error : res.status >= 500 ? 'server' : 'error';
-    if (res.status === 401 && code === 'auth' && t) onUnauthorized?.();
+    // Only a rejection of the token still in use means we were signed out. A request that left with an
+    // older token (e.g. a guest that just signed in to an account, whose row is now gone) is ignored.
+    if (res.status === 401 && code === 'auth' && t && t === (await getToken())) onUnauthorized?.();
     throw new AppError(code, `${method} ${path} -> ${res.status}`, res.status, data);
   }
   return data as T;

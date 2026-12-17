@@ -29,12 +29,26 @@ let unsubTrips: (() => void) | null = null;
 let started = false;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
+/** Sign-ins in flight (guest requests may 401 while the server moves the guest to the account). */
+let switching = 0;
+async function whileSwitching<T>(fn: () => Promise<T>): Promise<T> {
+  switching++;
+  try {
+    return await fn();
+  } finally {
+    // Let requests that left with the old token settle before 401s count again.
+    setTimeout(() => switching--, 3000);
+  }
+}
+
 /** Called once at launch. */
 export function startSession() {
   if (started) return;
   started = true;
   loadRates();
   setUnauthorizedHandler(() => {
+    // While signing in, the server may already have removed this phone's guest; that 401 is expected.
+    if (switching > 0) return;
     console.warn('[auth] session rejected; starting over');
     void resetToFreshAccount();
   });
@@ -172,8 +186,10 @@ export async function createAccount(email: string, password: string) {
 
 /** Sign in to an existing account. Groups made as a guest on this phone move over. */
 export async function signInWithEmail(email: string, password: string) {
-  const res = await api<{ token: string; user: ApiUser }>('POST', 'auth/login', { email: email.trim(), password });
-  await switchTo(res);
+  await whileSwitching(async () => {
+    const res = await api<{ token: string; user: ApiUser }>('POST', 'auth/login', { email: email.trim(), password });
+    await switchTo(res);
+  });
 }
 
 /**
@@ -181,13 +197,15 @@ export async function signInWithEmail(email: string, password: string) {
  * groups; signing in to an existing account moves this phone's guest groups to it.
  */
 export async function signInWithProvider(provider: 'apple' | 'google', token: string, extra: { name?: string; code?: string } = {}) {
-  const res = await api<{ token: string; user: ApiUser }>('POST', 'auth/social', { provider, token, language: currentLanguage(), ...extra });
-  if (res.user.id === useApp.getState().uid) {
-    await setToken(res.token);
-    await applyUser(res.user);
-    return;
-  }
-  await switchTo(res);
+  await whileSwitching(async () => {
+    const res = await api<{ token: string; user: ApiUser }>('POST', 'auth/social', { provider, token, language: currentLanguage(), ...extra });
+    if (res.user.id === useApp.getState().uid) {
+      await setToken(res.token);
+      await applyUser(res.user);
+      return;
+    }
+    await switchTo(res);
+  });
 }
 
 async function switchTo(res: { token: string; user: ApiUser }) {
