@@ -70,5 +70,12 @@ const base = () =>
   assert.equal(moved.expenses[0].paidBy.id, 'acct');
   assert.ok(!moved.participantIds.includes('u1'));
   assert.equal(releaseUser(base(), 'u1'), null, 'nobody real left');
+  // Guest signs in to an account that is already in the same group: the guest spot becomes a placeholder.
+  const both = base();
+  both.participants.push({ id: 'acct', name: 'Ann (account)', isClaimed: true });
+  const merged = moveIdentity(both, 'u1', 'acct');
+  assert.equal(merged.participants[0].isClaimed, false);
+  assert.equal(merged.expenses[0].paidBy.id, 'u1', 'balances untouched');
+  assert.ok(merged.participantIds.includes('acct'));
 }
 console.log('rules tests ok');

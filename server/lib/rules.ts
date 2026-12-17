@@ -144,6 +144,14 @@ export function moveIdentity(doc: Doc, from: string, to: string): Doc {
         delete e.splitInputs[from];
       }
     }
+  } else {
+    // The account is already in this group: the guest's own spot stays as a placeholder so balances still add up.
+    for (const p of t.participants) {
+      if (p.id === from || p.claimedByUserId === from) {
+        p.isClaimed = false;
+        p.claimedByUserId = null;
+      }
+    }
   }
   t.participantIds = participantIds(t.participants);
   return t;
