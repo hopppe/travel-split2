@@ -6,6 +6,8 @@ import type { Trip } from './types';
 export interface Settings {
   language: 'system' | 'en' | 'ar';
   theme: 'system' | 'light' | 'dark';
+  /** App accent color (see ACCENTS in theme.ts). */
+  accent: 'orange' | 'green' | 'blue' | 'purple' | 'pink' | 'teal';
   defaultCurrency: string;
   notifications: boolean;
 }
@@ -36,6 +38,7 @@ interface AppState {
 export const DEFAULT_SETTINGS: Settings = {
   language: 'system',
   theme: 'system',
+  accent: 'orange',
   defaultCurrency: 'USD',
   notifications: true,
 };

@@ -68,6 +68,8 @@ function Shell() {
         <Stack
           screenOptions={{
             headerShown: false,
+            // iOS reads the status bar per screen (view-controller based), so set it here too.
+            statusBarStyle: dark ? 'light' : 'dark',
             contentStyle: { backgroundColor: c.bg },
             animation: Platform.OS === 'android' ? 'ios_from_right' : 'default',
             gestureEnabled: true,

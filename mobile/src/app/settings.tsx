@@ -1,9 +1,9 @@
 import * as Application from 'expo-application';
 import { router } from 'expo-router';
 import * as StoreReview from 'expo-store-review';
-import { Bell, Coins, Globe, LogOut, Mail, MessageSquare, Moon, Share2, Shield, Star, Trash2, UserRound } from 'lucide-react-native';
+import { Bell, Check, Coins, Globe, LogOut, Mail, MessageSquare, Moon, Palette, Share2, Shield, Star, Trash2, UserRound } from 'lucide-react-native';
 import { useState } from 'react';
-import { Alert, Linking, Share, Switch, View } from 'react-native';
+import { Alert, Linking, Pressable, Share, Switch, View } from 'react-native';
 
 import { currencyInfo, ratesUpdatedAt } from '@/lib/currency';
 import { confirm, showError } from '@/lib/errors';
@@ -11,9 +11,9 @@ import { shortDate } from '@/lib/format';
 import { applyLanguage, useT } from '@/lib/i18n';
 import { deleteAccount, logOut, saveName, setNotifications, syncLanguage } from '@/lib/session';
 import { type Settings, useApp } from '@/lib/store';
-import { useTheme } from '@/lib/theme';
+import { ACCENTS, useTheme } from '@/lib/theme';
 import { CurrencyPicker } from '@/ui/CurrencyPicker';
-import { Card, Divider, Field, Header, ListRow, Row, Screen, Section, Segmented, Txt } from '@/ui/kit';
+import { Card, Divider, Field, Header, ListRow, Row, Screen, Section, Segmented, Txt, haptic } from '@/ui/kit';
 
 export default function SettingsScreen() {
   const { c } = useTheme();
@@ -129,6 +129,36 @@ export default function SettingsScreen() {
                   { value: 'dark', label: t('theme_dark') },
                 ]}
               />
+            </View>
+            <View style={{ gap: 10 }}>
+              <Row gap={6}>
+                <Palette size={14} color={c.text2} />
+                <Txt v="sub" style={{ fontWeight: '700' }}>
+                  {t('settings_accent')}
+                </Txt>
+              </Row>
+              <Row style={{ justifyContent: 'space-between' }}>
+                {(Object.keys(ACCENTS) as Settings['accent'][]).map((k) => {
+                  const on = settings.accent === k;
+                  return (
+                    <Pressable
+                      key={k}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: on }}
+                      accessibilityLabel={t(`accent_${k}`)}
+                      onPress={() => {
+                        haptic.light();
+                        setSettings({ accent: k });
+                      }}
+                      style={{ width: 40, height: 40, borderRadius: 20, borderWidth: 2, borderColor: on ? ACCENTS[k].swatch : 'transparent', alignItems: 'center', justifyContent: 'center' }}
+                    >
+                      <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: ACCENTS[k].swatch, alignItems: 'center', justifyContent: 'center' }}>
+                        {on && <Check size={16} color="#fff" strokeWidth={3} />}
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </Row>
             </View>
           </Card>
           <Card padded={false} style={{ marginTop: 10 }}>

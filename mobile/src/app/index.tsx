@@ -85,7 +85,7 @@ export default function Home() {
               <Txt v="caption" color="rgba(255,255,255,0.75)">
                 {t('home_you_owe')}
               </Txt>
-              <AmountText v="hero" color="#FFD9DA" style={{ fontSize: 30 }} value={totals.owe} currency={cur} countUp />
+              <AmountText v="hero" color="rgba(255,255,255,0.9)" style={{ fontSize: 30 }} value={totals.owe} currency={cur} countUp />
             </View>
           </Row>
         )}
