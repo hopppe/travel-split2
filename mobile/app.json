@@ -34,7 +34,8 @@
         "UIBackgroundModes": [
           "remote-notification"
         ]
-      }
+      },
+      "usesAppleSignIn": true
     },
     "android": {
       "package": "com.ingenuitylabsllc.freesplitapp",
@@ -128,7 +129,8 @@
           "color": "#4B52F0"
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-apple-authentication"
     ],
     "experiments": {
       "typedRoutes": true,

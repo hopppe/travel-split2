@@ -21,6 +21,7 @@ interface ApiUser {
   language: string;
   notifications: boolean;
   isGuest: boolean;
+  provider?: 'apple' | 'google' | 'email' | null;
 }
 
 const USER_KEY = 'session_user_v1';
@@ -82,7 +83,7 @@ async function signInFresh() {
 async function applyUser(u: ApiUser, fresh = false) {
   await AsyncStorage.setItem(USER_KEY, JSON.stringify(u)).catch(() => {});
   const { profile, setProfile, uid: prevUid } = useApp.getState();
-  useApp.setState({ uid: u.id, isAnonymous: u.isGuest });
+  useApp.setState({ uid: u.id, isAnonymous: u.isGuest, provider: u.provider ?? (u.email ? 'email' : null) });
   if (u.name && (!profile || fresh || profile.name !== u.name || (profile.email || null) !== u.email)) {
     setProfile({ name: u.name, email: u.email ?? '' });
   } else if (profile && (profile.email || null) !== u.email) {
@@ -172,6 +173,24 @@ export async function createAccount(email: string, password: string) {
 /** Sign in to an existing account. Groups made as a guest on this phone move over. */
 export async function signInWithEmail(email: string, password: string) {
   const res = await api<{ token: string; user: ApiUser }>('POST', 'auth/login', { email: email.trim(), password });
+  await switchTo(res);
+}
+
+/**
+ * Sign in with Apple or Google (token from the platform's sheet). A guest keeps their id and
+ * groups; signing in to an existing account moves this phone's guest groups to it.
+ */
+export async function signInWithProvider(provider: 'apple' | 'google', token: string, extra: { name?: string; code?: string } = {}) {
+  const res = await api<{ token: string; user: ApiUser }>('POST', 'auth/social', { provider, token, language: currentLanguage(), ...extra });
+  if (res.user.id === useApp.getState().uid) {
+    await setToken(res.token);
+    await applyUser(res.user);
+    return;
+  }
+  await switchTo(res);
+}
+
+async function switchTo(res: { token: string; user: ApiUser }) {
   unsubTrips?.();
   unsubTrips = null;
   await setToken(res.token);
@@ -213,7 +232,7 @@ async function resetToFreshAccount() {
     await AsyncStorage.removeItem(USER_KEY).catch(() => {});
     await clearCache();
     useApp.getState().setProfile(null);
-    useApp.setState({ uid: null, isAnonymous: true, trips: {}, tripsLoaded: false });
+    useApp.setState({ uid: null, isAnonymous: true, provider: null, trips: {}, tripsLoaded: false });
     await signInFresh();
   } catch (e) {
     console.warn('[auth] new guest failed', e);

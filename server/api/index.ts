@@ -22,6 +22,7 @@ import { ApiError, body, json, optStr, str } from '../lib/http.js';
 import { mailReady, resetEmail, sendMail } from '../lib/mail.js';
 import { notifyChange, sendReminder } from '../lib/push.js';
 import { userIdOf } from '../lib/rules.js';
+import { type Provider, appleRefreshToken, appleRevoke, verifySocial } from '../lib/social.js';
 import { randomBytes } from 'node:crypto';
 
 type Handler = (req: Request, params: string[]) => Promise<Response>;
@@ -31,6 +32,7 @@ const routes: [string, RegExp, Handler][] = [
   ['POST', /^auth\/firebase$/, firebase],
   ['POST', /^auth\/register$/, register],
   ['POST', /^auth\/login$/, login],
+  ['POST', /^auth\/social$/, social],
   ['POST', /^auth\/reset$/, reset],
   ['POST', /^auth\/reset\/confirm$/, resetConfirm],
   ['POST', /^auth\/logout$/, logout],
@@ -72,7 +74,7 @@ export const DELETE = handle;
 
 // ---------- auth ----------
 
-const publicUser = (u: User) => ({ id: u.id, name: u.name, email: u.email, language: u.language, notifications: u.notifications, isGuest: !u.email });
+const publicUser = (u: User) => ({ id: u.id, name: u.name, email: u.email, language: u.language, notifications: u.notifications, isGuest: !u.provider, provider: u.provider });
 
 async function session(userId: string, extra: Record<string, unknown> = {}) {
   const token = await createSession(userId);
@@ -146,7 +148,54 @@ async function login(req: Request) {
   }
   if (!targetId) throw new ApiError(401, 'wrong_password');
   // Groups made as a guest on this phone move to the account.
-  if (current && current.id !== targetId && !current.email) {
+  if (current && current.id !== targetId && !current.provider) {
+    await moveUserGroups(current.id, targetId);
+    await sql`delete from users where id = ${current.id}`;
+  }
+  return session(targetId);
+}
+
+/**
+ * Sign in with Apple or Google. Finds the account by provider id, else by verified email
+ * (links it), else upgrades the current guest, else creates an account. Guest groups on
+ * this phone move to the account, as with email sign-in.
+ */
+async function social(req: Request) {
+  const b = await body(req);
+  const provider: Provider = b.provider === 'apple' ? 'apple' : b.provider === 'google' ? 'google' : (() => { throw new ApiError(400, 'invalid_field', { field: 'provider' }); })();
+  const id = await verifySocial(provider, str(b.token, 'token', 8000));
+  const name = optStr(b.name, 'name', 60) ?? id.name ?? undefined;
+  const current = await optionalUser(req);
+  const apple = provider === 'apple' ? id.sub : null;
+  const google = provider === 'google' ? id.sub : null;
+  const emailFree = async () => (id.email ? !(await sql`select 1 from users where email = ${id.email}`).length : false);
+
+  let targetId: string | null = (await sql`select id from users where apple_sub = ${apple} or google_sub = ${google}`)[0]?.id ?? null;
+  if (!targetId && id.email) targetId = (await sql`select id from users where email = ${id.email}`)[0]?.id ?? null;
+  if (!targetId && current && !current.provider) targetId = current.id; // guest on this phone becomes the account
+  if (targetId) {
+    const email = (await emailFree()) ? id.email : null;
+    await sql`update users set
+        apple_sub = coalesce(apple_sub, ${apple}), google_sub = coalesce(google_sub, ${google}),
+        email = coalesce(email, ${email}), updated_at = now()
+      where id = ${targetId}`;
+  } else {
+    targetId = newUserId();
+    const email = (await emailFree()) ? id.email : null;
+    await sql`insert into users (id, name, email, apple_sub, google_sub, language)
+              values (${targetId}, ${name ?? ''}, ${email}, ${apple}, ${google}, ${b.language === 'ar' ? 'ar' : 'en'})`;
+  }
+  if (provider === 'apple' && typeof b.code === 'string' && b.code.length < 2000) {
+    const refresh = await appleRefreshToken(b.code);
+    if (refresh) await sql`update users set apple_refresh_token = ${refresh} where id = ${targetId}`;
+  }
+  const u = (await getUser(targetId))!;
+  if (name && !u.name) {
+    await sql`update users set name = ${name} where id = ${targetId}`;
+    await renameInGroups(targetId, name);
+  }
+  // Groups made as a guest on this phone move to the account.
+  if (current && current.id !== targetId && !current.provider) {
     await moveUserGroups(current.id, targetId);
     await sql`delete from users where id = ${current.id}`;
   }
@@ -226,8 +275,10 @@ async function updateMe(req: Request) {
 
 async function deleteMe(req: Request) {
   const user = await requireUser(req);
+  const apple = await sql`select apple_refresh_token from users where id = ${user.id}`;
   await releaseUserGroups(user.id);
   await sql`delete from users where id = ${user.id}`;
+  if (apple[0]?.apple_refresh_token) waitUntil(appleRevoke(apple[0].apple_refresh_token));
   return json({ ok: true });
 }
 

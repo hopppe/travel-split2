@@ -18,6 +18,7 @@ const MAP: Record<string, TKey> = {
   email_in_use: 'err_email_in_use',
   reset_unavailable: 'err_reset_unavailable',
   auth: 'error_permission',
+  social_token: 'err_social_token',
 };
 
 export function errorText(e: unknown): string {

@@ -10,6 +10,7 @@ import { useT } from '@/lib/i18n';
 import { saveName } from '@/lib/session';
 import { useApp } from '@/lib/store';
 import { useTheme } from '@/lib/theme';
+import { SocialSignIn } from '@/ui/SocialSignIn';
 import { Button, Field, Row, Txt, haptic } from '@/ui/kit';
 
 export default function Welcome() {
@@ -29,16 +30,25 @@ export default function Welcome() {
 
   if (profile) return <Redirect href="/" />;
 
+  const next = () => {
+    if (pendingInvite) {
+      useApp.setState({ pendingInvite: null });
+      router.replace(`/join/${pendingInvite}`);
+    } else router.replace('/');
+  };
+
   const start = async () => {
     if (!name.trim()) return;
     setBusy(true);
     haptic.success();
     await saveName(name);
     setBusy(false);
-    if (pendingInvite) {
-      useApp.setState({ pendingInvite: null });
-      router.replace(`/join/${pendingInvite}`);
-    } else router.replace('/');
+    next();
+  };
+
+  // Apple/Google: continue once we have a name (Apple can withhold it; then the field above is used).
+  const afterSocial = () => {
+    if (useApp.getState().profile?.name) next();
   };
 
   const points = [
@@ -87,6 +97,7 @@ export default function Welcome() {
             maxLength={40}
           />
           <Button title={t('welcome_start')} onPress={start} disabled={!name.trim()} loading={busy} />
+          <SocialSignIn onDone={afterSocial} name={name} />
           <Button title={t('welcome_have_account')} kind="ghost" onPress={() => router.push('/account?mode=signin')} />
         </Animated.View>
       </ScrollView>

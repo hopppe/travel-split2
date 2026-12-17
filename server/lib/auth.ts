@@ -16,6 +16,7 @@ export interface User {
   language: string;
   notifications: boolean;
   has_password: boolean;
+  provider: 'apple' | 'google' | 'email' | null;
 }
 
 /** Issue a session token for a user. Only the hash is stored. */
@@ -55,7 +56,8 @@ export async function requireUser(req: Request): Promise<User> {
 
 export async function getUser(id: string): Promise<User | null> {
   const rows = await sql`
-    select id, name, email, language, notifications, password_hash is not null as has_password
+    select id, name, email, language, notifications, password_hash is not null as has_password,
+      case when apple_sub is not null then 'apple' when google_sub is not null then 'google' when email is not null then 'email' end as provider
     from users where id = ${id}`;
   return (rows[0] as User) ?? null;
 }

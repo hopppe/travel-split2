@@ -6,6 +6,7 @@ import { errorText } from '@/lib/errors';
 import { useT } from '@/lib/i18n';
 import { createAccount, resetPassword, signInWithEmail } from '@/lib/session';
 import { useTheme } from '@/lib/theme';
+import { SocialSignIn } from '@/ui/SocialSignIn';
 import { Button, Field, Header, Txt, haptic } from '@/ui/kit';
 import { goHome } from '@/lib/nav';
 
@@ -56,7 +57,13 @@ export default function Account() {
         <Txt v="body" color={c.text2}>
           {mode === 'create' ? t('account_create_sub') : t('account_sign_in_sub')}
         </Txt>
-        <Field label={t('email')} value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" containerStyle={{ marginTop: 10 }} />
+        <View style={{ marginTop: 10 }}>
+          <SocialSignIn onDone={goHome} />
+        </View>
+        <Txt v="caption" style={{ textAlign: 'center', marginTop: 4 }}>
+          {t('or_email')}
+        </Txt>
+        <Field label={t('email')} value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" />
         <Field
           label={t('password')}
           value={password}

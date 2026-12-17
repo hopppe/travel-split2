@@ -12,6 +12,11 @@ create table if not exists users (
   updated_at    timestamptz not null default now()
 );
 
+-- Sign in with Apple / Google (added 2026-12-17).
+alter table users add column if not exists apple_sub text unique;
+alter table users add column if not exists google_sub text unique;
+alter table users add column if not exists apple_refresh_token text; -- for revoking on account deletion
+
 create table if not exists sessions (
   token_hash   text primary key,               -- sha256 of the bearer token
   user_id      text not null references users(id) on delete cascade,

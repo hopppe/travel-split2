@@ -22,6 +22,7 @@ export default function SettingsScreen() {
   const settings = useApp((s) => s.settings);
   const setSettings = useApp((s) => s.setSettings);
   const isAnonymous = useApp((s) => s.isAnonymous);
+  const provider = useApp((s) => s.provider);
   const [name, setName] = useState(profile?.name ?? '');
   const [pick, setPick] = useState(false);
 
@@ -83,7 +84,12 @@ export default function SettingsScreen() {
                 <ListRow title={t('settings_sign_in')} left={<Mail size={20} color={c.primary} />} onPress={() => router.push('/account?mode=signin')} />
               </>
             ) : (
-              <ListRow title={t('settings_signed_in_as', { email: profile?.email ?? '' })} left={<Mail size={20} color={c.primary} />} />
+              <ListRow
+                title={provider === 'apple' || provider === 'google' ? t('settings_signed_in_with', { provider: provider === 'apple' ? 'Apple' : 'Google' }) : t('settings_signed_in_as', { email: profile?.email ?? '' })}
+                subtitle={provider === 'apple' || provider === 'google' ? profile?.email || undefined : undefined}
+                left={<Mail size={20} color={c.primary} />}
+                chevron={false}
+              />
             )}
           </Card>
         </Section>

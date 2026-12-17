@@ -19,6 +19,8 @@ interface AppState {
   ready: boolean;
   uid: string | null;
   isAnonymous: boolean;
+  /** How the account signs in (null for guests). */
+  provider: 'apple' | 'google' | 'email' | null;
   profile: Profile | null;
   trips: Record<string, Trip>;
   tripsLoaded: boolean;
@@ -45,6 +47,7 @@ export const useApp = create<AppState>((set, get) => ({
   ready: false,
   uid: null,
   isAnonymous: true,
+  provider: null,
   profile: null,
   trips: {},
   tripsLoaded: false,
