@@ -430,7 +430,7 @@ export function Section({ title, children, right, style }: { title?: string; chi
 
 export const Field = forwardRef<React.ComponentRef<typeof TextInput>, TextInputProps & { label?: string; big?: boolean; prefix?: ReactNode; containerStyle?: StyleProp<ViewStyle> }>(
   function Field({ label, big, prefix, style, containerStyle, ...rest }, ref) {
-    const { c } = useTheme();
+    const { c, dark } = useTheme();
     const { rtl } = useT();
     const [focus, setFocus] = useState(false);
     return (
@@ -455,6 +455,8 @@ export const Field = forwardRef<React.ComponentRef<typeof TextInput>, TextInputP
           <TextInput
             ref={ref}
             placeholderTextColor={c.text3}
+            selectionColor={c.primary}
+            keyboardAppearance={dark ? 'dark' : 'light'}
             {...rest}
             onFocus={(e) => {
               setFocus(true);

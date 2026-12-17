@@ -1,42 +1,43 @@
+import { createContext, useContext } from 'react';
 import { useColorScheme } from 'react-native';
 
 import { useApp } from './store';
 
 const light = {
-  bg: '#F4F5FA',
+  bg: '#FFF8F1',
   surface: '#FFFFFF',
-  surface2: '#EEF0F6',
-  line: '#E3E6EF',
-  text: '#0E1020',
-  text2: '#5B6075',
-  text3: '#9AA0B4',
-  primary: '#4B52F0',
-  primarySoft: '#E8E9FE',
+  surface2: '#FBF0E6',
+  line: '#F1E4D6',
+  text: '#1E1510',
+  text2: '#6F6259',
+  text3: '#AA9D93',
+  primary: '#F2600C',
+  primarySoft: '#FFEBDB',
   onPrimary: '#FFFFFF',
-  green: '#0E9F6E',
-  greenSoft: '#DDF5EC',
+  green: '#12A150',
+  greenSoft: '#DDF6E6',
   red: '#E5484D',
   redSoft: '#FDE5E6',
   amber: '#F59E0B',
   amberSoft: '#FEF3C7',
   amberText: '#92400E',
-  overlay: 'rgba(10,12,25,0.45)',
-  hero1: '#4B52F0',
-  hero2: '#7A5CFA',
+  overlay: 'rgba(30,18,10,0.45)',
+  hero1: '#F2600C',
+  hero2: '#FFC21A',
 };
 
 const dark: typeof light = {
-  bg: '#0B0C10',
-  surface: '#16171D',
-  surface2: '#1F2028',
-  line: '#2A2C36',
+  bg: '#100C09',
+  surface: '#1C1612',
+  surface2: '#261E18',
+  line: '#33291F',
   text: '#F3F4F8',
-  text2: '#A3A7B8',
-  text3: '#6B7084',
-  primary: '#7C83FF',
-  primarySoft: '#23254A',
+  text2: '#B5A89E',
+  text3: '#7D7067',
+  primary: '#FF7F2A',
+  primarySoft: '#3A2312',
   onPrimary: '#FFFFFF',
-  green: '#34D399',
+  green: '#3DDC84',
   greenSoft: '#11291F',
   red: '#FF6B6F',
   redSoft: '#331618',
@@ -44,16 +45,20 @@ const dark: typeof light = {
   amberSoft: '#2E2410',
   amberText: '#FCD34D',
   overlay: 'rgba(0,0,0,0.6)',
-  hero1: '#4B52F0',
-  hero2: '#7A5CFA',
+  hero1: '#F2600C',
+  hero2: '#FFC21A',
 };
 
 export type Palette = typeof light;
 
+/** Wrap a screen in <ForceLight.Provider value> to always draw it in the light palette. */
+export const ForceLight = createContext(false);
+
 export function useTheme() {
   const sys = useColorScheme();
   const pref = useApp((s) => s.settings.theme);
-  const mode = pref === 'system' ? (sys ?? 'light') : pref;
+  const forced = useContext(ForceLight);
+  const mode = forced ? 'light' : pref === 'system' ? (sys ?? 'light') : pref;
   return { c: mode === 'dark' ? dark : light, dark: mode === 'dark' };
 }
 
@@ -70,7 +75,7 @@ export const CATEGORY_META: Record<string, { emoji: string; color: string }> = {
   Other: { emoji: '🧾', color: '#64748B' },
 };
 
-export const AVATAR_COLORS = ['#4B52F0', '#0EA5E9', '#10B981', '#F59E0B', '#EF4444', '#EC4899', '#8B5CF6', '#14B8A6', '#F97316', '#6366F1'];
+export const AVATAR_COLORS = ['#F2600C', '#0EA5E9', '#12A150', '#F5A300', '#E5484D', '#EC4899', '#8B5CF6', '#14B8A6', '#FF8A3D', '#2E9E8F'];
 
 export function avatarColor(seed: string) {
   let h = 0;

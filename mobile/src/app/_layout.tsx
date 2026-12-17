@@ -1,4 +1,4 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, usePathname } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -32,6 +32,7 @@ function openFromNotification(res: Notifications.NotificationResponse | null) {
 function Shell() {
   const ready = useApp((s) => s.ready);
   const { c, dark } = useTheme();
+  const pathname = usePathname();
   const { rtl } = useT();
 
   useEffect(() => {
@@ -56,10 +57,12 @@ function Shell() {
     : { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: c.bg, card: c.bg, primary: c.primary, text: c.text, border: c.line } };
 
   if (!ready) return <View style={{ flex: 1, backgroundColor: c.bg }} />;
+  // Onboarding is always drawn light (see welcome.tsx), so its status bar stays dark.
+  const lightBar = dark && !pathname.startsWith('/welcome');
   return (
     <ThemeProvider value={navTheme}>
       <View style={{ flex: 1, backgroundColor: c.bg, direction: rtl ? 'rtl' : 'ltr' }}>
-        <StatusBar style={dark ? 'light' : 'dark'} />
+        <StatusBar style={lightBar ? 'light' : 'dark'} />
         {/* Native, gesture-driven transitions: iOS uses the system push spring and swipe-back from anywhere
             on the screen; Android gets the same slide instead of its default fade. */}
         <Stack

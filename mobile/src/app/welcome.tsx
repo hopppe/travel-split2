@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { Redirect, router } from 'expo-router';
+import { Redirect, Stack, router } from 'expo-router';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { Keyboard, KeyboardAvoidingView, ScrollView, View } from 'react-native';
@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useT } from '@/lib/i18n';
 import { saveName } from '@/lib/session';
 import { useApp } from '@/lib/store';
-import { useTheme } from '@/lib/theme';
+import { ForceLight, useTheme } from '@/lib/theme';
 import { OrDivider, SocialSignIn } from '@/ui/SocialSignIn';
 import { Button, Field, IconButton, Txt, haptic } from '@/ui/kit';
 
@@ -19,7 +19,33 @@ export default function Welcome() {
   const profile = useApp((s) => s.profile);
   const [step, setStep] = useState<'hello' | 'name'>('hello');
   if (profile) return <Redirect href="/" />;
-  return step === 'hello' ? <Hello onStart={() => setStep('name')} /> : <NameStep onBack={() => setStep('hello')} />;
+  // Onboarding is always bright and light, whatever the phone's appearance.
+  return (
+    <ForceLight.Provider value>
+      {/* iOS status bar is per screen (view-controller based), so set it here. */}
+      <Stack.Screen options={{ statusBarStyle: 'dark' }} />
+      {step === 'hello' ? <Hello onStart={() => setStep('name')} /> : <NameStep onBack={() => setStep('hello')} />}
+    </ForceLight.Provider>
+  );
+}
+
+// Soft blobs in the app icon's colors.
+const BLOBS = [
+  { color: '#FFC21A', size: 320, top: -120, start: -110, opacity: 0.35 },
+  { color: '#22C55E', size: 260, top: 140, end: -150, opacity: 0.22 },
+  { color: '#FF4B3E', size: 240, bottom: 120, start: -140, opacity: 0.16 },
+  { color: '#FF7A1A', size: 300, bottom: -170, end: -90, opacity: 0.22 },
+] as const;
+
+function Blobs({ faint }: { faint?: boolean }) {
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, start: 0, end: 0, overflow: 'hidden' }}>
+      {BLOBS.map((b, i) => {
+        const { color, size, opacity, ...pos } = b;
+        return <View key={i} style={{ position: 'absolute', width: size, height: size, borderRadius: size / 2, backgroundColor: color, opacity: faint ? opacity * 0.45 : opacity, ...pos }} />;
+      })}
+    </View>
+  );
 }
 
 function next() {
@@ -42,8 +68,24 @@ function Hello({ onStart }: { onStart: () => void }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top, paddingBottom: insets.bottom + 20, paddingHorizontal: 24 }}>
+      <Blobs />
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-        <Animated.View entering={FadeIn.duration(700)} style={{ width: 240, height: 240, borderRadius: 120, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
+        <Animated.View
+          entering={FadeIn.duration(700)}
+          style={{
+            width: 230,
+            height: 230,
+            borderRadius: 115,
+            backgroundColor: '#FFFFFF',
+            alignItems: 'center',
+            justifyContent: 'center',
+            shadowColor: '#F2600C',
+            shadowOpacity: 0.18,
+            shadowRadius: 30,
+            shadowOffset: { width: 0, height: 14 },
+            elevation: 8,
+          }}
+        >
           <Animated.View style={pieStyle}>
             <Image source={require('../../assets/images/pie.png')} style={{ width: 150, height: 150 }} contentFit="contain" />
           </Animated.View>
@@ -101,6 +143,7 @@ function NameStep({ onBack }: { onBack: () => void }) {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior="padding">
+      <Blobs faint />
       <ScrollView
         ref={scroll}
         contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 24, paddingTop: insets.top + 6, paddingBottom: insets.bottom + 20 }}
