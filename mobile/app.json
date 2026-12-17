@@ -2,7 +2,7 @@
   "expo": {
     "name": "EquiSplit",
     "slug": "equisplit",
-    "version": "2.0.0",
+    "version": "2.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": [
@@ -12,7 +12,7 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "com.ingenuitylabsllc.freesplitapp",
-      "buildNumber": "21",
+      "buildNumber": "22",
       "supportsTablet": false,
       "appleTeamId": "AJ4TDM8U35",
       "googleServicesFile": "./GoogleService-Info.plist",
@@ -39,7 +39,7 @@
     },
     "android": {
       "package": "com.ingenuitylabsllc.freesplitapp",
-      "versionCode": 20,
+      "versionCode": 21,
       "adaptiveIcon": {
         "backgroundColor": "#1E9BE0",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -130,7 +130,13 @@
         }
       ],
       "expo-secure-store",
-      "expo-apple-authentication"
+      "expo-apple-authentication",
+      [
+        "@react-native-google-signin/google-signin",
+        {
+          "iosUrlScheme": "com.googleusercontent.apps.802674693833-sdi9efnne3pi8sitjvrb0kv1vt1b4ho2"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
@@ -145,6 +151,10 @@
       },
       "eas": {
         "projectId": "f4513827-ca79-4b69-9e64-e7a19d044f27"
+      },
+      "googleSignIn": {
+        "webClientId": "802674693833-uvh2ud7op9ubhk7nfnf2ga1c28uast46.apps.googleusercontent.com",
+        "iosClientId": "802674693833-sdi9efnne3pi8sitjvrb0kv1vt1b4ho2.apps.googleusercontent.com"
       }
     },
     "owner": "settleup"

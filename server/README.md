@@ -19,7 +19,7 @@ The 1.x Swift app still uses Firebase until users update.
 ## Routes (all under `/api`)
 | Method | Path | |
 | --- | --- | --- |
-| POST | `auth/guest`, `auth/firebase`, `auth/register`, `auth/login`, `auth/logout` | Sign-in (see Accounts) |
+| POST | `auth/guest`, `auth/firebase`, `auth/register`, `auth/login`, `auth/social`, `auth/logout` | Sign-in (see Accounts) |
 | POST | `auth/reset`, `auth/reset/confirm` | Password reset |
 | GET / PATCH / DELETE | `me` | Profile; DELETE removes the account |
 | POST / DELETE | `push-token` | Register a device for push |
@@ -35,10 +35,11 @@ The 1.x Swift app still uses Firebase until users update.
 - Guest: `POST /api/auth/guest` returns a bearer token (stored in the app's secure storage; only its sha256 is in the DB).
 - 1.x users: `POST /api/auth/firebase {idToken}` keeps the Firebase uid as the user id and imports their groups (union merge: missing expenses/members are added, claims applied; edits made in 2.0 win). The app calls it again at each launch while the old Firebase sign-in is on the phone, so edits made in 1.x keep flowing in.
 - Email: `register` (adds email + scrypt password to the current account), `login` (local password, else 1.x password checked through Firebase Auth REST, then stored locally). Guest groups on the phone move to the account on login.
+- Apple / Google: `auth/social {provider, token, name?, code?}` verifies the identity token against Apple's / Google's public keys (`lib/social.ts`). Account lookup: provider id, then verified email (links it), then the current guest (upgraded in place), else a new account. Guest groups on the phone move over. Apple's `code` is traded for a refresh token so deleting the account revokes Sign in with Apple (needs `APPLE_SIWA_KEY_ID` + `APPLE_SIWA_PRIVATE_KEY`; skipped without them).
 - Password reset: 1.x accounts get Firebase's reset email. Accounts created in 2.0 get a link by email through Resend (`lib/mail.ts`) to the page in `public/reset/`, which calls `auth/reset/confirm`.
 
 ## Env (Vercel)
-`DATABASE_URL` (Neon integration), `FIREBASE_PROJECT_ID`, `FIREBASE_API_KEY` (public web key from GoogleService-Info.plist), `RESEND_API_KEY`, `RESEND_FROM`, `PUBLIC_URL` (base for links in emails), optional `EXPO_ACCESS_TOKEN` (if push security is turned on in Expo). Local copy: `vercel env pull .env.local` (never commit it).
+`DATABASE_URL` (Neon integration), `FIREBASE_PROJECT_ID`, `FIREBASE_API_KEY` (public web key from GoogleService-Info.plist), `RESEND_API_KEY`, `RESEND_FROM`, `PUBLIC_URL` (base for links in emails), optional `EXPO_ACCESS_TOKEN` (if push security is turned on in Expo), `GOOGLE_CLIENT_IDS` (comma list of OAuth client ids accepted as the Google token audience: web + iOS), optional `APPLE_AUDIENCES` (default the bundle id), `APPLE_SIWA_KEY_ID` / `APPLE_SIWA_PRIVATE_KEY` (Sign in with Apple key, for revocation). Local copy: `vercel env pull .env.local` (never commit it).
 
 ## Deploy
 ```bash
