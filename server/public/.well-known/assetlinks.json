@@ -1,11 +1,16 @@
 [
   {
-    "relation": ["delegate_permission/common.handle_all_urls"],
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
     "target": {
       "namespace": "android_app",
       "package_name": "com.ingenuitylabsllc.freesplitapp",
       "sha256_cert_fingerprints": [
-        "26:B1:4A:DA:15:4B:8F:38:80:72:A5:CA:42:EC:FA:FE:E8:56:24:B8:2C:24:69:CE:F7:CB:B3:D0:E3:F1:5B:1C"
+        "26:B1:4A:DA:15:4B:8F:38:80:72:A5:CA:42:EC:FA:FE:E8:56:24:B8:2C:24:69:CE:F7:CB:B3:D0:E3:F1:5B:1C",
+        "A0:96:48:0B:F7:DE:50:86:74:20:45:3C:59:6A:DA:3A:B0:F3:2A:59:22:81:AE:AF:96:04:C4:8C:A0:31:D0:5C",
+        "D5:88:61:6B:FA:F5:A7:5B:17:F1:DF:5A:BF:AA:5D:3B:DF:64:0A:EA:B8:90:E3:62:E8:18:5B:58:D5:E2:76:25",
+        "BE:E7:55:D4:7A:EC:56:AF:77:05:DD:1E:9C:E4:AA:E0:41:D2:03:88:91:46:BA:F0:ED:B6:5F:A4:78:E6:7D:8D"
       ]
     }
   }
