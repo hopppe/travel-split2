@@ -2,7 +2,7 @@ import * as Application from 'expo-application';
 import { router } from 'expo-router';
 import { Bell, Check, Coins, Globe, LogOut, Mail, MessageSquare, Moon, Palette, Share2, Shield, Star, Trash2, UserRound } from 'lucide-react-native';
 import { useState } from 'react';
-import { Alert, Linking, Pressable, Share, Switch, View } from 'react-native';
+import { Alert, Linking, Platform, Pressable, Share, Switch, View } from 'react-native';
 
 import { currencyInfo, ratesUpdatedAt } from '@/lib/currency';
 import { confirm, showError } from '@/lib/errors';
@@ -173,7 +173,7 @@ export default function SettingsScreen() {
               title={t('settings_notifications')}
               subtitle={t('settings_notifications_hint')}
               left={<Bell size={20} color={c.primary} />}
-              right={<Switch value={settings.notifications} onValueChange={(v) => setNotifications(v).catch(showError)} trackColor={{ true: c.primary }} />}
+              right={<Switch value={settings.notifications} onValueChange={(v) => setNotifications(v).catch(showError)} trackColor={{ true: c.primary }} thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined} />}
               chevron={false}
             />
           </Card>

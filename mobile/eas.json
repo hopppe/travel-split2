@@ -13,6 +13,12 @@
     },
     "production": {
       "android": { "buildType": "app-bundle" }
+    },
+    "both": {
+      "android": {
+        "gradleCommand": ":app:bundleRelease :app:assembleRelease",
+        "applicationArchivePath": "android/app/build/outputs/**/*.{aab,apk}"
+      }
     }
   },
   "submit": { "production": {} }

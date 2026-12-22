@@ -314,6 +314,7 @@ function ItemsStep({
                     onChangeText={(v) => updateItem(it.id, { name: v })}
                     placeholder={t('receipt_item_name')}
                     placeholderTextColor={c.text3}
+                    selectionColor={c.primary}
                     style={{ flex: 1, color: c.text, fontSize: 16, fontWeight: '600', paddingVertical: 6 }}
                   />
                   {it.qty > 1 && <Txt v="caption">×{it.qty}</Txt>}

@@ -38,6 +38,7 @@ type NumberInputProps = React.ComponentProps<typeof TextInput> & { ref?: React.R
 
 /** TextInput for numbers: tapping it selects the value, and the first key typed replaces it. */
 export function NumberInput({ ref: outerRef, ...props }: NumberInputProps) {
+  const { c } = useTheme();
   const ref = useRef<React.ComponentRef<typeof TextInput>>(null);
   const fresh = useRef(false);
   // After a replace, the native field can show the old text for a few keystrokes.
@@ -45,6 +46,7 @@ export function NumberInput({ ref: outerRef, ...props }: NumberInputProps) {
   return (
     <TextInput
       keyboardType="decimal-pad"
+      selectionColor={c.primary}
       {...props}
       ref={(node) => {
         ref.current = node;
@@ -385,9 +387,13 @@ export function Screen({ children, scroll = true, pad = true, bottom }: { childr
   );
 }
 
-/** Keyboard height. Android is edge-to-edge, so the window no longer resizes for the keyboard there either. */
+/**
+ * Keyboard height from the bottom of the screen. Android is edge-to-edge, so the window no longer resizes for the
+ * keyboard there either, and it reports the height without the navigation bar underneath.
+ */
 export function useKeyboardHeight() {
   const [h, setH] = useState(0);
+  const insets = useSafeAreaInsets();
   useEffect(() => {
     const ios = Platform.OS === 'ios';
     const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (e) => setH(e.endCoordinates.height));
@@ -397,7 +403,7 @@ export function useKeyboardHeight() {
       hide.remove();
     };
   }, []);
-  return h;
+  return h && Platform.OS === 'android' ? h + insets.bottom : h;
 }
 
 /** Action bar pinned to the bottom that rides above the keyboard. */
