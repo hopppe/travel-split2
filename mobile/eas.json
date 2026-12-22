@@ -21,5 +21,13 @@
       }
     }
   },
-  "submit": { "production": {} }
+  "submit": {
+    "production": {
+      "android": {
+        "serviceAccountKeyPath": "/Users/ethanhoppe/.googleplay/service-account.json",
+        "track": "production",
+        "releaseStatus": "completed"
+      }
+    }
+  }
 }

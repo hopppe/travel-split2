@@ -121,4 +121,10 @@ npx eas-cli@latest build --platform android --profile production   # .aab
 npx eas-cli@latest submit --platform ios --latest
 ```
 
-The first Android upload to Google Play has to be done by hand in Play Console; after that `eas submit --platform android` works once a Play service-account key is added to EAS.
+Upload and submit to Google Play directly (`eas.json` points at the shared Play service-account key in `~/.googleplay/`, which is never in the repo):
+
+```bash
+eas submit --platform android --profile production --path dist/<file>.aab --non-interactive
+```
+
+This starts a full production rollout. `eas build --profile both` gives the store bundle and an installable APK from one build.
