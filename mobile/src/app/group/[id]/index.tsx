@@ -220,6 +220,7 @@ function ExpenseRow({ e, trip, meId, nameOf, lang }: { e: Expense; trip: Trip; m
   const cur = e.currencyCode || base;
   const pay = isPayment(e);
   const impact = expenseImpact(e, meId, base);
+  const involved = payersOf(e).some((p) => p.user.id === meId) || e.shares.some((s) => s.user.id === meId);
   const meta = CATEGORY_META[e.category] ?? CATEGORY_META.Other;
   const payer = nameOf(e.paidBy.id, e.paidBy.name);
   const to = e.shares[0] ? nameOf(e.shares[0].user.id, e.shares[0].user.name) : '';
@@ -257,7 +258,7 @@ function ExpenseRow({ e, trip, meId, nameOf, lang }: { e: Expense; trip: Trip; m
         {!pay && (
           <View style={{ alignItems: 'flex-end' }}>
             {Math.abs(impact) < 0.005 ? (
-              <Txt v="caption">{t('not_involved')}</Txt>
+              <Txt v="caption">{t(involved ? 'expense_even' : 'not_involved')}</Txt>
             ) : (
               <>
                 <Txt v="caption" color={impact > 0 ? c.green : c.red}>

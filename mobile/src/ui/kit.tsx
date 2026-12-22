@@ -534,7 +534,7 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
               left: 4,
               width: seg,
               borderRadius: 11,
-              backgroundColor: dark ? '#33364A' : c.surface,
+              backgroundColor: dark ? '#40332A' : c.surface,
               shadowColor: '#000',
               shadowOpacity: 0.08,
               shadowRadius: 6,

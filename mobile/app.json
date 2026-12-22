@@ -2,7 +2,7 @@
   "expo": {
     "name": "EquiSplit",
     "slug": "equisplit",
-    "version": "2.1.0",
+    "version": "2.2.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": [
@@ -12,7 +12,7 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "com.ingenuitylabsllc.freesplitapp",
-      "buildNumber": "22",
+      "buildNumber": "23",
       "supportsTablet": false,
       "appleTeamId": "AJ4TDM8U35",
       "googleServicesFile": "./GoogleService-Info.plist",
@@ -39,7 +39,7 @@
     },
     "android": {
       "package": "com.ingenuitylabsllc.freesplitapp",
-      "versionCode": 21,
+      "versionCode": 22,
       "adaptiveIcon": {
         "backgroundColor": "#1E9BE0",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

@@ -353,7 +353,7 @@ export const en = {
 
   // 2.2
   home_backup_title: "Keep your groups safe",
-  home_backup_body: "They're only on this phone. Sign in once to get them back if you lose it.",
+  home_backup_body: "Right now only this phone can open them. Sign in once and you can get them back on any phone.",
   home_backup_action: "Back up",
   not_now: "Not now",
   home_unsynced: { one: "Changes to 1 group are saved on this phone. They'll sync when you're online.", other: "Changes to {{count}} groups are saved on this phone. They'll sync when you're online." },
@@ -362,6 +362,7 @@ export const en = {
   expense_multi_payers: "Several people",
   expense_one_payer: "One person",
   expense_payers_mismatch: "What people paid doesn't add up to the total yet",
+  expense_even: "you're even",
   expense_again: "Add again",
   paid_by_many: "{{count}} people paid {{amount}}",
   expense_repeat: "Repeat",
