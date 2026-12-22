@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.ingenuitylabsllc.freesplitapp",
+      "sha256_cert_fingerprints": [
+        "26:B1:4A:DA:15:4B:8F:38:80:72:A5:CA:42:EC:FA:FE:E8:56:24:B8:2C:24:69:CE:F7:CB:B3:D0:E3:F1:5B:1C"
+      ]
+    }
+  }
+]

@@ -27,7 +27,7 @@
     },
     {
       "source": "/join/:code",
-      "destination": "/join/index.html"
+      "destination": "/api/index?__path=join/:code"
     },
     {
       "source": "/reset",

@@ -9,8 +9,10 @@ import { Platform } from 'react-native';
 
 import { AppError, api, getToken, setToken, setUnauthorizedHandler } from './api';
 import { loadRates } from './currency';
-import { clearCache, sync, watchTrips } from './data';
+import { runRepeats } from './actions';
+import { clearCache, pendingEdits, setAfterSync, sync, watchTrips } from './data';
 import { currentLanguage } from './i18n';
+import { hasDueRepeats } from './repeat';
 import { useApp } from './store';
 import type { Trip } from './types';
 
@@ -25,6 +27,7 @@ interface ApiUser {
 }
 
 const USER_KEY = 'session_user_v1';
+const PUSH_KEY = 'push_token_v1';
 let unsubTrips: (() => void) | null = null;
 let started = false;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -52,7 +55,20 @@ export function startSession() {
     console.warn('[auth] session rejected; starting over');
     void resetToFreshAccount();
   });
+  setAfterSync(addRepeats);
   void boot();
+}
+
+const repeating = new Set<string>();
+/** Rent and other repeating expenses: add what became due since anyone last opened the group. */
+function addRepeats(trips: Trip[]) {
+  for (const t of trips) {
+    if (repeating.has(t.id) || !hasDueRepeats(t)) continue;
+    repeating.add(t.id);
+    runRepeats(t.id)
+      .catch((e) => console.warn('[repeat] failed', t.id, e))
+      .finally(() => repeating.delete(t.id));
+  }
 }
 
 async function boot() {
@@ -130,7 +146,7 @@ function listenTrips(uid: string) {
     (list) => {
       const trips: Record<string, Trip> = {};
       for (const t of list) trips[t.id] = t;
-      useApp.setState({ trips, tripsLoaded: true, tripsError: null });
+      useApp.setState({ trips, tripsLoaded: true, tripsError: null, unsynced: pendingEdits() });
     },
     (e) => {
       console.warn('[trips] sync error', e);
@@ -166,8 +182,9 @@ async function recoverProfile(u: ApiUser, legacyName?: string | null) {
 export async function saveName(name: string) {
   const { uid, profile, setProfile } = useApp.getState();
   const clean = name.trim();
-  if (!uid || !clean) return;
+  if (!clean) return;
   setProfile({ name: clean, email: profile?.email ?? '' });
+  if (!uid) return; // first launch offline: the name goes along when the account is made
   // The server renames me in every group.
   await api('PATCH', 'me', { name: clean, language: currentLanguage() })
     .then(() => sync())
@@ -224,6 +241,10 @@ export async function resetPassword(email: string) {
 }
 
 export async function logOut() {
+  // Stop this phone getting the account's notifications (while the session still works).
+  const pushToken = await AsyncStorage.getItem(PUSH_KEY).catch(() => null);
+  if (pushToken) await api('DELETE', 'push-token', { token: pushToken }).catch((e) => console.warn('[push] unregister failed', e));
+  await AsyncStorage.removeItem(PUSH_KEY).catch(() => {});
   await api('POST', 'auth/logout').catch((e) => console.warn('[auth] logout call failed', e));
   await legacySignOut();
   await resetToFreshAccount();
@@ -331,6 +352,7 @@ export async function registerPush(force = false) {
     const projectId = (Constants.expoConfig?.extra as any)?.eas?.projectId ?? Constants.easConfig?.projectId;
     const { data: token } = await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
     await api('POST', 'push-token', { token, platform: Platform.OS });
+    await AsyncStorage.setItem(PUSH_KEY, token).catch(() => {});
     await api('PATCH', 'me', { notifications: true, language: currentLanguage() });
   } catch (e) {
     // Simulators and builds without push credentials fail the same way every time; don't retry this session.

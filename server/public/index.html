@@ -1,143 +1,61 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>EquiSplit - Split Expenses with Friends</title>
-    <meta name="description" content="EquiSplit makes it easy to split expenses with friends, family, and travel companions. Track shared costs and settle up effortlessly.">
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-        
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            line-height: 1.6;
-            color: #333;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
-        }
-        
-        .container {
-            max-width: 800px;
-            margin: 0 auto;
-            padding: 50px 20px;
-            text-align: center;
-        }
-        
-        .app-icon {
-            width: 120px;
-            height: 120px;
-            border-radius: 25px;
-            margin-bottom: 30px;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
-        }
-        
-        h1 {
-            color: white;
-            font-size: 3em;
-            margin-bottom: 20px;
-            font-weight: 700;
-        }
-        
-        .subtitle {
-            color: rgba(255,255,255,0.9);
-            font-size: 1.3em;
-            margin-bottom: 40px;
-            max-width: 600px;
-            margin-left: auto;
-            margin-right: auto;
-        }
-        
-        .download-section {
-            background: white;
-            border-radius: 20px;
-            padding: 40px;
-            margin: 40px 0;
-            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
-        }
-        
-        .download-btn {
-            display: inline-block;
-            background: #000;
-            color: white;
-            padding: 15px 30px;
-            border-radius: 10px;
-            text-decoration: none;
-            font-weight: 600;
-            font-size: 1.1em;
-            margin: 10px;
-            transition: transform 0.2s ease;
-        }
-        
-        .download-btn:hover {
-            transform: translateY(-2px);
-        }
-        
-        .features {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-            gap: 30px;
-            margin-top: 50px;
-        }
-        
-        .feature {
-            background: rgba(255,255,255,0.1);
-            padding: 30px 20px;
-            border-radius: 15px;
-            color: white;
-        }
-        
-        .feature h3 {
-            margin-bottom: 15px;
-            font-size: 1.3em;
-        }
-        
-        @media (max-width: 600px) {
-            h1 {
-                font-size: 2em;
-            }
-            
-            .container {
-                padding: 30px 15px;
-            }
-            
-            .download-section {
-                padding: 25px;
-            }
-        }
-    </style>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>EquiSplit: split expenses with friends, free</title>
+<meta name="description" content="Free expense splitting for trips, roommates and nights out. Scan receipts, use any currency, settle up in the fewest payments. No account needed." />
+<meta property="og:site_name" content="EquiSplit" />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://equisplit.ingenuitylabs.net" />
+<meta property="og:title" content="EquiSplit: split the bill, not the friendship" />
+<meta property="og:description" content="Free expense splitting for trips, roommates and nights out. No account needed." />
+<meta property="og:image" content="https://equisplit.ingenuitylabs.net/og.jpg" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="apple-itunes-app" content="app-id=6744609929" />
+<meta name="theme-color" content="#FFF8F1" />
+<link rel="icon" href="/app-icon.png" />
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#FFF8F1;color:#1E1510;line-height:1.55}
+.wrap{max-width:880px;margin:0 auto;padding:56px 20px 40px;text-align:center}
+.icon{width:104px;height:104px;border-radius:26px;box-shadow:0 12px 30px rgba(120,60,10,.18)}
+h1{font-size:clamp(34px,7vw,56px);line-height:1.08;letter-spacing:-1.2px;margin:26px auto 0;max-width:620px}
+.lead{color:#6F6259;font-size:19px;margin:18px auto 0;max-width:540px}
+.stores{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:30px}
+.btn{background:#D9500A;color:#fff;text-decoration:none;font-weight:700;padding:16px 26px;border-radius:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:56px;text-align:start}
+.card{background:#fff;border-radius:22px;padding:22px;box-shadow:0 6px 24px rgba(120,60,10,.06)}
+.card span{font-size:28px}
+.card h2{font-size:18px;margin:8px 0 4px}
+.card p{color:#6F6259;font-size:15px}
+footer{margin-top:48px;color:#6F6259;font-size:14px}
+footer a{color:inherit}
+</style>
 </head>
 <body>
-    <div class="container">
-        <img src="app-icon.png" alt="EquiSplit App Icon" class="app-icon">
-        <h1>EquiSplit</h1>
-        <p class="subtitle">The easiest way to split expenses with friends, family, and travel companions. Track shared costs and settle up effortlessly.</p>
-        
-        <div class="download-section">
-            <h2>Download EquiSplit</h2>
-            <p>Start splitting expenses the smart way</p>
-            <a href="https://apps.apple.com/app/id6744609929" class="download-btn">
-                📱 Download for iPhone
-            </a>
-        </div>
-        
-        <div class="features">
-            <div class="feature">
-                <h3>🧾 Track Expenses</h3>
-                <p>Easily add and categorize shared expenses with photos and receipts</p>
-            </div>
-            <div class="feature">
-                <h3>👥 Split with Friends</h3>
-                <p>Invite friends to your group and automatically calculate who owes what</p>
-            </div>
-            <div class="feature">
-                <h3>💰 Settle Up</h3>
-                <p>See balances at a glance and record payments to keep everyone even</p>
-            </div>
-        </div>
-    </div>
+<div class="wrap">
+  <img class="icon" src="/app-icon.png" alt="EquiSplit" />
+  <h1>Split the bill, not the friendship</h1>
+  <p class="lead">Free expense splitting for trips, roommates and nights out. Your name is all you need to start.</p>
+  <div class="stores">
+    <a class="btn" id="ios" href="https://apps.apple.com/app/id6744609929">Download for iPhone</a>
+    <a class="btn" id="android" href="https://play.google.com/store/apps/details?id=com.ingenuitylabsllc.freesplitapp">Download for Android</a>
+  </div>
+  <div class="grid">
+    <div class="card"><span>🧾</span><h2>Scan the receipt</h2><p>Tap who had what. Tax and tip are shared fairly.</p></div>
+    <div class="card"><span>💱</span><h2>Any currency</h2><p>Pay in one, settle in another, with live exchange rates.</p></div>
+    <div class="card"><span>🤝</span><h2>Settle up simply</h2><p>See the fewest payments that make everyone even.</p></div>
+    <div class="card"><span>🔗</span><h2>Invite with a link</h2><p>Friends join in a tap, or you add their names and track it for them.</p></div>
+    <div class="card"><span>📶</span><h2>Works offline</h2><p>Add expenses on the plane. They sync when you land.</p></div>
+    <div class="card"><span>🎁</span><h2>Really free</h2><p>No limits, no ads, no subscription.</p></div>
+  </div>
+  <footer><a href="https://www.ingenuitylabs.net/equisplit/privacy">Privacy</a> · <a href="mailto:support@ingenuitylabs.net">Contact</a></footer>
+</div>
+<script>
+  var ua = navigator.userAgent || '';
+  if (/android/i.test(ua)) document.getElementById('ios').hidden = true, document.getElementById('ios').style.display = 'none';
+  else if (/iphone|ipad|ipod/i.test(ua)) document.getElementById('android').style.display = 'none';
+</script>
 </body>
-</html> 
+</html>

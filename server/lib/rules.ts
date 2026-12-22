@@ -124,6 +124,35 @@ export function mergeLegacy(current: Doc, legacy: Doc): { doc: Doc; changed: boo
   return { doc, changed };
 }
 
+const near = (a: unknown, b: unknown) => Math.abs(Number(a ?? 0) - Number(b ?? 0)) < 1e-5;
+
+/**
+ * App versions before 2.2 drop expense fields they don't know when they save a group. Put those back:
+ * the repeat schedule always, and the payers only while the expense's money is untouched (they no
+ * longer fit once someone changed the amount, the payer or the split).
+ */
+export function keepNewFields(before: Doc, after: Doc): Doc {
+  const prev = new Map<string, Doc>((before.expenses ?? []).map((e: Doc) => [e.id, e]));
+  for (const e of after.expenses ?? []) {
+    const old = prev.get(e.id);
+    if (!old) continue;
+    if (old.repeat && !e.repeat) {
+      e.repeat = old.repeat;
+      e.repeatNext = old.repeatNext;
+    }
+    if (old.payers && !e.payers) {
+      const shares = new Map<string, number>((old.shares ?? []).map((s: Doc) => [s.user?.id, s.amount]));
+      const same =
+        near(old.amount, e.amount) &&
+        old.paidBy?.id === e.paidBy?.id &&
+        (old.shares ?? []).length === (e.shares ?? []).length &&
+        (e.shares ?? []).every((s: Doc) => shares.has(s.user?.id) && near(shares.get(s.user?.id), s.amount));
+      if (same) e.payers = old.payers;
+    }
+  }
+  return after;
+}
+
 /** Replace a user id everywhere in a group (guest account -> signed-in account). */
 export function moveIdentity(doc: Doc, from: string, to: string): Doc {
   const t = structuredClone(doc);
@@ -138,6 +167,7 @@ export function moveIdentity(doc: Doc, from: string, to: string): Doc {
       swap(e.paidBy);
       swap(e.addedBy);
       (e.shares ?? []).forEach((s: Doc) => swap(s.user));
+      (e.payers ?? []).forEach((p: Doc) => swap(p.user));
       (e.items ?? []).forEach((i: Doc) => (i.assignees = (i.assignees ?? []).map((a: string) => (a === from ? to : a))));
       if (isObj(e.splitInputs) && from in e.splitInputs) {
         e.splitInputs[to] = e.splitInputs[from];

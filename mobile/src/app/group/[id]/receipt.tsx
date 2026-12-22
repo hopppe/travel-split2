@@ -61,7 +61,7 @@ function Receipt({ trip, existing }: { trip: Trip; existing?: Expense }) {
     items: existing?.items ?? [],
     tax: existing?.tax ? String(existing.tax) : '',
     tip: existing?.tip ? String(existing.tip) : '',
-    discount: '',
+    discount: existing ? existingDiscount(existing) : '',
     printedTotal: existing ? existing.amount : null,
     image: null,
   }));
@@ -169,7 +169,7 @@ function Receipt({ trip, existing }: { trip: Trip; existing?: Expense }) {
       amount: r.total,
       date: draft.date,
       category: existing?.category ?? guessCategory(title) ?? 'Food',
-      paidBy: trip.participants.find((p) => p.id === payer)!,
+      paidBy: (trip.participants.find((p) => p.id === payer) ?? existing?.paidBy)!,
       shares: toShares(r.amounts, trip.participants, r.total),
       currencyCode: draft.currency,
       splitMode: 'items',
@@ -177,6 +177,7 @@ function Receipt({ trip, existing }: { trip: Trip; existing?: Expense }) {
       tax: extras.tax || null,
       tip: extras.tip || null,
       note: existing?.note ?? null,
+      repeat: existing?.repeat ?? null,
     };
     setBusy(true);
     try {
@@ -218,6 +219,13 @@ function Receipt({ trip, existing }: { trip: Trip; existing?: Expense }) {
     />
     </Animated.View>
   );
+}
+
+/** The discount isn't stored on its own: it is what items + tax + tip exceed the total by. */
+function existingDiscount(e: Expense): string {
+  const dec = currencyDecimals(e.currencyCode || '');
+  const gap = (e.items ?? []).reduce((a, i) => a + i.price, 0) + (e.tax ?? 0) + (e.tip ?? 0) - e.amount;
+  return gap >= Math.pow(10, -dec) / 2 ? gap.toFixed(dec) : '';
 }
 
 /** Leaving the review loses the scanned items and assignments, so ask first. */

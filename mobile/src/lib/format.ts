@@ -27,13 +27,16 @@ export function money(amount: number, code: string, opts?: { sign?: boolean; abs
 
 export const plain = (amount: number, code: string) => nf(currencyDecimals(code)).format(amount);
 
-/** Parse user-entered amounts: Arabic-Indic digits, comma decimals, thousands separators. */
 /** Keep only characters a number can contain (Latin/Arabic/Persian digits and separators). */
 export function cleanAmountInput(input: string): string {
   return input.replace(/[^\d٠-٩۰-۹.,٫٬]/g, '');
 }
 
-export function parseAmount(input: string): number {
+/**
+ * Parse user-entered amounts: Arabic-Indic digits, comma decimals, thousands separators.
+ * "1,250" is 1250, except in currencies with 3 decimals (pass `decimals`), where it is 1.250.
+ */
+export function parseAmount(input: string, decimals = 2): number {
   if (!input) return 0;
   let s = input
     .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
@@ -41,13 +44,18 @@ export function parseAmount(input: string): number {
     .replace(/٫/g, '.')
     .replace(/[٬\s]/g, '')
     .replace(/[^\d.,-]/g, '');
-  const lastDot = s.lastIndexOf('.');
-  const lastComma = s.lastIndexOf(',');
-  if (lastComma > lastDot) {
-    // comma is the decimal separator if followed by 1-2 digits
-    const after = s.length - lastComma - 1;
-    s = after > 0 && after <= 2 ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
-  } else s = s.replace(/,/g, '');
+  const dots = s.split('.').length - 1;
+  const commas = s.split(',').length - 1;
+  if (dots && commas) {
+    // Both used: the last one is the decimal separator.
+    s = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+  } else if (dots > 1) s = s.replace(/\./g, '');
+  else if (commas > 1) s = s.replace(/,/g, '');
+  else if (commas === 1) {
+    const after = s.length - s.indexOf(',') - 1;
+    const thousands = after === 3 && decimals !== 3 && !/^-?0?,/.test(s);
+    s = s.replace(',', thousands ? '' : '.');
+  }
   const v = parseFloat(s);
   return isFinite(v) ? v : 0;
 }

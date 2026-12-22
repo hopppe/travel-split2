@@ -1,4 +1,4 @@
-import { CATEGORIES, type Category, type Expense, type Member, type ReceiptItem, type Share, type Trip } from './types';
+import { CATEGORIES, type Category, type Expense, type Member, type Payer, type ReceiptItem, type RepeatEvery, type Share, type Trip } from './types';
 
 // Firestore <-> app mapping. Reading is lenient (old docs, Swift docs); writing
 // always emits every key the Swift app requires and omits empty optionals.
@@ -43,7 +43,35 @@ function itemFrom(r: Raw): ReceiptItem {
   };
 }
 
+const REPEATS: RepeatEvery[] = ['week', '2weeks', 'month'];
+
+// Several payers, in a form older app versions still get right. They only know one payer (`paidBy`,
+// credited with the whole amount) and shares. So on the wire each other payer's share is reduced by
+// what they paid, and the main payer's share is raised by what the others paid. Everyone's balance
+// comes out the same, and `payers` lets this version recover the real shares.
+const credit = (e: { amount: number; paidBy: Member }, payers: Payer[], id: string) =>
+  payers.filter((p) => p.user.id === id).reduce((a, p) => a + p.amount, 0) - (e.paidBy.id === id ? e.amount : 0);
+
+function sharesToWire(e: Expense, payers: Payer[]): Share[] {
+  const people = new Map([...payers.map((p) => p.user), ...e.shares.map((s) => s.user)].map((u) => [u.id, u]));
+  return [...people.values()].map((user) => {
+    const own = e.shares.filter((s) => s.user.id === user.id);
+    return { user, amount: own.reduce((a, s) => a + s.amount, 0) - credit(e, payers, user.id), percentage: own.reduce((a, s) => a + s.percentage, 0) };
+  });
+}
+
+const sharesFromWire = (e: Expense, payers: Payer[]): Share[] =>
+  e.shares.map((s) => ({ ...s, amount: round(s.amount + credit(e, payers, s.user.id)) })).filter((s) => s.amount > 0);
+
 export function expenseFrom(r: Raw): Expense {
+  const e = baseExpenseFrom(r);
+  const payers: Payer[] = Array.isArray(r.payers) ? r.payers.map((p: Raw) => ({ user: memberFrom(p.user), amount: num(p.amount) })) : [];
+  const sum = payers.reduce((a, p) => a + p.amount, 0);
+  if (payers.length < 2 || Math.abs(sum - e.amount) > 0.001) return e;
+  return { ...e, payers, shares: sharesFromWire(e, payers) };
+}
+
+function baseExpenseFrom(r: Raw): Expense {
   const cat = CATEGORIES.includes(r.category) ? (r.category as Category) : 'Other';
   return {
     id: str(r.id),
@@ -67,6 +95,9 @@ export function expenseFrom(r: Raw): Expense {
     tip: r.tip ?? null,
     note: r.note ?? null,
     createdAt: toDate(r.createdAt),
+    payers: null,
+    repeat: REPEATS.includes(r.repeat) ? r.repeat : null,
+    repeatNext: toDate(r.repeatNext),
   };
 }
 
@@ -115,6 +146,7 @@ function shareTo(s: Share): Raw {
 }
 
 export function expenseTo(e: Expense): Raw {
+  const payers = e.payers && e.payers.length > 1 ? e.payers : null;
   return clean({
     id: e.id,
     title: e.title,
@@ -123,7 +155,10 @@ export function expenseTo(e: Expense): Raw {
     date: e.date,
     category: CATEGORIES.includes(e.category) ? e.category : 'Other',
     paidBy: memberTo(e.paidBy),
-    shares: e.shares.map(shareTo),
+    shares: (payers ? sharesToWire(e, payers) : e.shares).map(shareTo),
+    payers: payers?.map((p) => ({ user: memberTo(p.user), amount: round(p.amount) })),
+    repeat: e.repeat || undefined,
+    repeatNext: (e.repeat && e.repeatNext) || undefined,
     currencyCode: e.currencyCode || undefined,
     addedBy: e.addedBy ? memberTo(e.addedBy) : undefined,
     convertedAmount: e.convertedAmount ?? undefined,

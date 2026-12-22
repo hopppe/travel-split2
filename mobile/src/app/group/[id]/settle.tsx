@@ -6,8 +6,10 @@ import { Alert, ScrollView, TextInput, View } from 'react-native';
 import { recordPayment } from '@/lib/actions';
 import { meIn, simplifyDebts } from '@/lib/balances';
 import { showError } from '@/lib/errors';
+import { currencyDecimals } from '@/lib/currency';
 import { cleanAmountInput, money, parseAmount } from '@/lib/format';
 import { useT } from '@/lib/i18n';
+import { maybeAskForReview } from '@/lib/review';
 import { useApp, useTrip } from '@/lib/store';
 import { useTheme } from '@/lib/theme';
 import type { Member } from '@/lib/types';
@@ -21,12 +23,13 @@ export default function Settle() {
   const { c } = useTheme();
   const { t } = useT();
   const me = meIn(trip, uid);
+  const baseDec = currencyDecimals(trip?.baseCurrencyCode ?? 'USD');
   const debts = useMemo(() => (trip ? simplifyDebts(trip) : []), [trip]);
   const firstDebt = debts.find((d) => d.from.id === me?.id) ?? debts.find((d) => d.to.id === me?.id) ?? debts[0];
 
   const [from, setFrom] = useState(params.from ?? firstDebt?.from.id ?? me?.id ?? '');
   const [to, setTo] = useState(params.to ?? firstDebt?.to.id ?? '');
-  const [amountText, setAmountText] = useState(params.amount ?? (firstDebt && !params.from ? firstDebt.amount.toFixed(2) : ''));
+  const [amountText, setAmountText] = useState(params.amount ?? (firstDebt && !params.from ? firstDebt.amount.toFixed(baseDec) : ''));
   const [currency, setCurrency] = useState(trip?.baseCurrencyCode ?? 'USD');
   const [pick, setPick] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -34,7 +37,7 @@ export default function Settle() {
   if (!trip) return <Empty emoji="🫥" title={t('error_not_found')} />;
   const people = trip.participants;
   const label = (m: Member) => (m.id === me?.id ? t('you') : m.name);
-  const amount = parseAmount(amountText);
+  const amount = parseAmount(amountText, currencyDecimals(currency));
 
   const save = async () => {
     const a = people.find((p) => p.id === from);
@@ -46,6 +49,7 @@ export default function Settle() {
       await recordPayment(trip.id, a, b, amount, currency, t('settle_payment_title'));
       haptic.success();
       router.back();
+      void maybeAskForReview();
     } catch (e) {
       showError(e);
     } finally {
@@ -92,7 +96,7 @@ export default function Settle() {
                     setFrom(d.from.id);
                     setTo(d.to.id);
                     setCurrency(trip.baseCurrencyCode);
-                    setAmountText(d.amount.toFixed(2));
+                    setAmountText(d.amount.toFixed(baseDec));
                   }}
                 />
               ))}

@@ -1,5 +1,5 @@
-import { convert } from './currency';
-import { isPayment, type Category, type Expense, type Member, type Trip } from './types';
+import { convert, isSettled } from './currency';
+import { isPayment, payersOf, type Category, type Expense, type Member, type Trip } from './types';
 
 export const EPS = 0.005;
 
@@ -27,10 +27,35 @@ export function balances(trip: Trip): Record<string, number> {
   for (const p of trip.participants) out[p.id] = 0;
   for (const e of trip.expenses) {
     const f = baseFactor(e, trip.baseCurrencyCode);
-    if (e.paidBy.id in out) out[e.paidBy.id] += e.amount * f;
+    for (const p of payersOf(e)) if (p.user.id in out) out[p.user.id] += p.amount * f;
     for (const s of e.shares) if (s.user.id in out) out[s.user.id] -= s.amount * f;
   }
   return out;
+}
+
+/** People who appear in an expense but are no longer in the group. */
+export function formerMembers(trip: Trip, expenses: Expense[] = trip.expenses): Member[] {
+  const known = new Set(trip.participants.map((p) => p.id));
+  const out: Member[] = [];
+  for (const e of expenses)
+    for (const u of [...payersOf(e).map((p) => p.user), ...e.shares.map((s) => s.user)])
+      if (u.id && !known.has(u.id)) {
+        known.add(u.id);
+        out.push(u);
+      }
+  return out;
+}
+
+/**
+ * Changing or deleting an old expense can give someone who already left a balance again. Put them
+ * back as a not-joined name, otherwise the rest of the group would no longer add up to zero.
+ */
+export function reviveFormerMembers(trip: Trip): Trip {
+  const former = formerMembers(trip);
+  if (!former.length) return trip;
+  const bal = balances({ ...trip, participants: [...trip.participants, ...former] });
+  for (const m of former) if (!isSettled(bal[m.id], trip.baseCurrencyCode)) trip.participants.push({ ...m, isClaimed: false, claimedByUserId: null });
+  return trip;
 }
 
 export interface Debt {
@@ -44,6 +69,7 @@ export function simplifyDebts(trip: Trip, bal = balances(trip)): Debt[] {
   const byId = new Map(trip.participants.map((p) => [p.id, p]));
   const b = { ...bal };
   const debts: Debt[] = [];
+  const cur = trip.baseCurrencyCode;
   for (let guard = 0; guard < 500; guard++) {
     let cr: string | null = null;
     let dr: string | null = null;
@@ -51,7 +77,7 @@ export function simplifyDebts(trip: Trip, bal = balances(trip)): Debt[] {
       if (cr === null || v > b[cr]) cr = id;
       if (dr === null || v < b[dr]) dr = id;
     }
-    if (!cr || !dr || b[cr] <= 0.01 || b[dr] >= -0.01) break;
+    if (!cr || !dr || b[cr] <= 0 || b[dr] >= 0 || isSettled(b[cr], cur) || isSettled(b[dr], cur)) break;
     const amt = Math.min(-b[dr], b[cr]);
     debts.push({ from: byId.get(dr)!, to: byId.get(cr)!, amount: amt });
     b[cr] -= amt;
@@ -65,7 +91,7 @@ export function expenseImpact(e: Expense, memberId: string | undefined, base: st
   if (!memberId) return 0;
   const f = baseFactor(e, base);
   let v = 0;
-  if (e.paidBy.id === memberId) v += e.amount * f;
+  for (const p of payersOf(e)) if (p.user.id === memberId) v += p.amount * f;
   for (const s of e.shares) if (s.user.id === memberId) v -= s.amount * f;
   return v;
 }
@@ -97,7 +123,7 @@ export function stats(trip: Trip, myId?: string): Stats {
     const f = baseFactor(e, base);
     total += e.amount * f;
     cats[e.category] = (cats[e.category] ?? 0) + e.amount * f;
-    paid[e.paidBy.id] = (paid[e.paidBy.id] ?? 0) + e.amount * f;
+    for (const p of payersOf(e)) paid[p.user.id] = (paid[p.user.id] ?? 0) + p.amount * f;
     for (const s of e.shares) {
       share[s.user.id] = (share[s.user.id] ?? 0) + s.amount * f;
       if (s.user.id === myId) myTotal += s.amount * f;

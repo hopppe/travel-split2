@@ -25,8 +25,10 @@ Notifications.setNotificationHandler({
 });
 
 function openFromNotification(res: Notifications.NotificationResponse | null) {
-  const tripId = res?.notification.request.content.data?.tripId;
-  if (typeof tripId === 'string' && tripId) router.push(`/group/${tripId}`);
+  const { tripId, expenseId } = res?.notification.request.content.data ?? {};
+  if (typeof tripId !== 'string' || !tripId) return;
+  router.push(`/group/${tripId}`);
+  if (typeof expenseId === 'string' && expenseId) router.push(`/group/${tripId}/e/${expenseId}`);
 }
 
 function Shell() {

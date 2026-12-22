@@ -1,6 +1,5 @@
 import * as Application from 'expo-application';
 import { router } from 'expo-router';
-import * as StoreReview from 'expo-store-review';
 import { Bell, Check, Coins, Globe, LogOut, Mail, MessageSquare, Moon, Palette, Share2, Shield, Star, Trash2, UserRound } from 'lucide-react-native';
 import { useState } from 'react';
 import { Alert, Linking, Pressable, Share, Switch, View } from 'react-native';
@@ -9,6 +8,7 @@ import { currencyInfo, ratesUpdatedAt } from '@/lib/currency';
 import { confirm, showError } from '@/lib/errors';
 import { shortDate } from '@/lib/format';
 import { applyLanguage, useT } from '@/lib/i18n';
+import { openStoreReview } from '@/lib/review';
 import { deleteAccount, logOut, saveName, setNotifications, syncLanguage } from '@/lib/session';
 import { type Settings, useApp } from '@/lib/store';
 import { ACCENTS, useTheme } from '@/lib/theme';
@@ -181,7 +181,7 @@ export default function SettingsScreen() {
 
         <Section title={t('settings_about')}>
           <Card padded={false}>
-            <ListRow title={t('settings_rate')} left={<Star size={20} color={c.amber} />} onPress={() => StoreReview.requestReview().catch(() => {})} />
+            <ListRow title={t('settings_rate')} left={<Star size={20} color={c.amber} />} onPress={openStoreReview} />
             <Divider inset={52} />
             <ListRow title={t('settings_share_app')} left={<Share2 size={20} color={c.primary} />} onPress={() => Share.share({ message: t('share_app_message') })} />
             <Divider inset={52} />

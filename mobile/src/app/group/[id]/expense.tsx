@@ -5,30 +5,34 @@ import { Alert, ScrollView, TextInput, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { saveExpense } from '@/lib/actions';
-import { allocate, meIn } from '@/lib/balances';
+import { allocate, formerMembers, meIn } from '@/lib/balances';
 import { convert, currencyDecimals, formatRate, onRatesChange, ratesUpdatedAt } from '@/lib/currency';
 import { showError } from '@/lib/errors';
 import { cleanAmountInput, money, parseAmount, plain, shortDate } from '@/lib/format';
 import { t as tt, useT, type TKey } from '@/lib/i18n';
 import { uuid } from '@/lib/model';
+import { nextRepeat } from '@/lib/repeat';
 import { computeSplit, guessCategory, toShares } from '@/lib/split';
 import { useApp, useTrip } from '@/lib/store';
 import { CATEGORY_META, radius, useTheme } from '@/lib/theme';
-import { CATEGORIES, type Category, type Expense, type Member, type SplitMode, type Trip } from '@/lib/types';
+import { CATEGORIES, type Category, type Expense, type Member, type RepeatEvery, type SplitMode, type Trip } from '@/lib/types';
 import { CurrencyPicker, CurrencyPill } from '@/ui/CurrencyPicker';
 import { DateField } from '@/ui/DateField';
 import { Avatar, BottomBar, Button, Card, Chip, Divider, Empty, Field, Header, Row, Section, Segmented, Tap, Txt, haptic, NumberInput } from '@/ui/kit';
 
 export default function ExpenseScreen() {
-  const { id, eid } = useLocalSearchParams<{ id: string; eid?: string }>();
+  const { id, eid, copy } = useLocalSearchParams<{ id: string; eid?: string; copy?: string }>();
   const trip = useTrip(id);
   const { t } = useT();
   if (!trip) return <Empty emoji="🫥" title={t('error_not_found')} />;
   const existing = eid ? trip.expenses.find((e) => e.id === eid) : undefined;
-  return <Editor trip={trip} existing={existing} />;
+  const template = copy ? trip.expenses.find((e) => e.id === copy) : undefined;
+  return <Editor trip={trip} existing={existing} template={template} />;
 }
 
-function Editor({ trip, existing }: { trip: Trip; existing?: Expense }) {
+/** `existing` is being edited; `template` only fills in a new expense ("Add again"). */
+function Editor({ trip, existing, template }: { trip: Trip; existing?: Expense; template?: Expense }) {
+  const from = existing ?? template;
   const { c } = useTheme();
   const { t, lang } = useT();
   // Re-render when fresh rates arrive so the preview uses them.
@@ -36,20 +40,24 @@ function Editor({ trip, existing }: { trip: Trip; existing?: Expense }) {
   useEffect(() => onRatesChange(() => setRatesTick((n) => n + 1)), []);
   const uid = useApp((s) => s.uid);
   const me = meIn(trip, uid);
-  const members = trip.participants;
-  const initialMode: SplitMode = existing?.splitMode && existing.splitMode !== 'items' ? existing.splitMode : existing && !existing.splitMode ? guessMode(existing) : 'equal';
+  // People who left the group since still belong to the expense they were part of.
+  const members = existing ? [...trip.participants, ...formerMembers(trip, [existing])] : trip.participants;
+  const initialMode: SplitMode = from?.splitMode && from.splitMode !== 'items' ? from.splitMode : from ? guessMode(from) : 'equal';
 
-  const [amountText, setAmountText] = useState(existing ? String(existing.amount) : '');
-  const [title, setTitle] = useState(existing?.title ?? '');
-  const [currency, setCurrency] = useState(existing?.currencyCode || trip.baseCurrencyCode);
+  const [amountText, setAmountText] = useState(from ? String(from.amount) : '');
+  const [title, setTitle] = useState(from?.title ?? '');
+  const [currency, setCurrency] = useState(from?.currencyCode || trip.baseCurrencyCode);
   const [pickCur, setPickCur] = useState(false);
-  const [category, setCategory] = useState<Category>(existing?.category ?? 'Other');
-  const [catTouched, setCatTouched] = useState(!!existing);
+  const [category, setCategory] = useState<Category>(from?.category ?? 'Other');
+  const [catTouched, setCatTouched] = useState(!!from);
   const [date, setDate] = useState(existing?.date ?? new Date());
-  const [payer, setPayer] = useState<string>(existing?.paidBy.id ?? me?.id ?? members[0]?.id);
+  const [payer, setPayer] = useState<string>(members.find((m) => m.id === from?.paidBy.id)?.id ?? me?.id ?? members[0]?.id);
   const [mode, setMode] = useState<SplitMode>(initialMode);
-  const [selected, setSelected] = useState<string[]>(existing ? existing.shares.map((s) => s.user.id).filter((x) => members.some((m) => m.id === x)) : members.map((m) => m.id));
-  const [inputs, setInputs] = useState<Record<string, string>>(() => initialInputs(existing, initialMode));
+  const [selected, setSelected] = useState<string[]>(from ? from.shares.map((s) => s.user.id).filter((x) => members.some((m) => m.id === x)) : members.map((m) => m.id));
+  const [inputs, setInputs] = useState<Record<string, string>>(() => initialInputs(from, initialMode));
+  /** Amounts per person when several people paid; null for a single payer. */
+  const [paid, setPaid] = useState<Record<string, string> | null>(from?.payers ? Object.fromEntries(from.payers.map((p) => [p.user.id, String(p.amount)])) : null);
+  const [repeat, setRepeat] = useState<RepeatEvery | null>(existing?.repeat ?? null);
   const [note, setNote] = useState(existing?.note ?? '');
   const [busy, setBusy] = useState(false);
   const amountRef = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -65,11 +73,12 @@ function Editor({ trip, existing }: { trip: Trip; existing?: Expense }) {
   const typedRate = parseAmount(rateText.replace(/[,٫]/g, '.'));
   const fx = typedRate > 0 ? typedRate : liveRate;
 
-  const amount = parseAmount(amountText);
   const dec = currencyDecimals(currency);
-  const ids = mode === 'equal' ? selected : members.map((m) => m.id).filter((x) => parseAmount(inputs[x] ?? '') > 0);
-  const numericInputs = useMemo(() => Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, parseAmount(v)])), [inputs]);
+  const amount = parseAmount(amountText, dec);
+  const ids = mode === 'equal' ? selected : members.map((m) => m.id).filter((x) => parseAmount(inputs[x] ?? '', dec) > 0);
+  const numericInputs = useMemo(() => Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, parseAmount(v, dec)])), [inputs, dec]);
   const split = computeSplit(mode, amount, ids, numericInputs, dec);
+  const paidSplit = paid ? computeSplit('exact', amount, members.map((m) => m.id), Object.fromEntries(Object.entries(paid).map(([k, v]) => [k, parseAmount(v, dec)])), dec) : null;
   const itemized = existing?.splitMode === 'items' && !!existing.items?.length;
 
   const onTitle = (v: string) => {
@@ -82,13 +91,15 @@ function Editor({ trip, existing }: { trip: Trip; existing?: Expense }) {
 
   const save = async () => {
     if (!amount) return amountRef.current?.focus();
-    if (!title.trim()) return showErr('expense_need_title');
     if (!ids.length) return showErr('expense_need_people');
     if (!split.valid) return showErr('expense_split_mismatch');
-    const payerM = members.find((m) => m.id === payer)!;
+    if (paidSplit && !paidSplit.valid) return showErr('expense_payers_mismatch');
+    const payers = paidSplit ? members.filter((m) => paidSplit.amounts[m.id] > 0).map((user) => ({ user, amount: paidSplit.amounts[user.id] })) : [];
+    // `paidBy` is whoever paid most.
+    const payerM = payers.length ? payers.reduce((a, b) => (b.amount > a.amount ? b : a)).user : members.find((m) => m.id === payer)!;
     const e: Expense = {
       id: existing?.id ?? uuid(),
-      title: title.trim(),
+      title: title.trim() || (category === 'Other' ? t('expense_default_title') : t(`cat_${category}` as TKey)),
       description: existing?.description && existing.description !== 'Payment' ? existing.description : '',
       amount,
       date,
@@ -102,6 +113,8 @@ function Editor({ trip, existing }: { trip: Trip; existing?: Expense }) {
       splitInputs: mode === 'equal' ? null : Object.fromEntries(ids.map((x) => [x, numericInputs[x]])),
       note: note.trim() || null,
       items: null,
+      payers: payers.length > 1 ? payers : null,
+      repeat,
     };
     setBusy(true);
     try {
@@ -200,12 +213,52 @@ function Editor({ trip, existing }: { trip: Trip; existing?: Expense }) {
           </Card>
         )}
 
-        <Section title={t('expense_paid_by')}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 10 }}>
-            {members.map((m) => (
-              <PersonPick key={m.id} m={m} label={m.id === me?.id ? t('you') : m.name} on={payer === m.id} onPress={() => setPayer(m.id)} />
-            ))}
-          </ScrollView>
+        <Section
+          title={t('expense_paid_by')}
+          right={
+            members.length > 1 ? (
+              <Tap hitSlop={10} accessibilityRole="button" onPress={() => setPaid(paid ? null : { [payer]: amountText })}>
+                <Txt v="sub" color={c.primary} style={{ fontWeight: '700' }}>
+                  {t(paid ? 'expense_one_payer' : 'expense_multi_payers')}
+                </Txt>
+              </Tap>
+            ) : undefined
+          }
+        >
+          {paid ? (
+            <Card padded={false}>
+              {members.map((m, i) => (
+                <View key={m.id}>
+                  {i > 0 && <Divider inset={60} />}
+                  <Row style={{ paddingHorizontal: 16, paddingVertical: 10, minHeight: 58 }}>
+                    <Avatar name={m.name} id={m.id} size={34} faded={!m.isClaimed} />
+                    <Txt v="bodyStrong" style={{ flex: 1 }} numberOfLines={1}>
+                      {m.id === me?.id ? t('you') : m.name}
+                    </Txt>
+                    <NumberInput
+                      value={paid[m.id] ?? ''}
+                      onChangeText={(v) => setPaid((s) => ({ ...s, [m.id]: cleanAmountInput(v) }))}
+                      placeholder="0"
+                      placeholderTextColor={c.text3}
+                      accessibilityLabel={`${t('expense_paid_by')} ${m.name}`}
+                      style={{ width: 92, height: 40, borderRadius: radius.s, backgroundColor: c.surface2, color: c.text, textAlign: 'center', fontWeight: '700', fontSize: 16 }}
+                    />
+                  </Row>
+                </View>
+              ))}
+              {!!paidSplit && amount > 0 && (
+                <Txt v="caption" color={paidSplit.valid ? c.green : c.amberText} style={{ paddingHorizontal: 16, paddingBottom: 12, paddingTop: 4, textAlign: 'center' }}>
+                  {paidSplit.valid ? t('split_ok') : paidSplit.remainder > 0 ? t('split_remaining', { amount: money(paidSplit.remainder, currency) }) : t('split_over', { amount: money(-paidSplit.remainder, currency) })}
+                </Txt>
+              )}
+            </Card>
+          ) : (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 10 }}>
+              {members.map((m) => (
+                <PersonPick key={m.id} m={m} label={m.id === me?.id ? t('you') : m.name} on={payer === m.id} onPress={() => setPayer(m.id)} />
+              ))}
+            </ScrollView>
+          )}
         </Section>
 
         <Section title={t('expense_split')} right={status ? <Txt v="caption" color={split.valid ? c.green : c.amber}>{status}</Txt> : undefined}>
@@ -213,7 +266,7 @@ function Editor({ trip, existing }: { trip: Trip; existing?: Expense }) {
             value={mode}
             onChange={(v) => {
               setMode(v);
-              setInputs(v === initialMode && existing ? initialInputs(existing, v) : defaultInputs(v, selected, amount, dec));
+              setInputs(v === initialMode && from ? initialInputs(from, v) : defaultInputs(v, selected, amount, dec));
             }}
             options={[
               { value: 'equal', label: t('split_equal') },
@@ -296,12 +349,30 @@ function Editor({ trip, existing }: { trip: Trip; existing?: Expense }) {
           <DateField value={date} onChange={setDate} />
         </Section>
 
+        <Section title={t('expense_repeat')}>
+          <Segmented<RepeatEvery | 'never'>
+            value={repeat ?? 'never'}
+            onChange={(v) => setRepeat(v === 'never' ? null : v)}
+            options={[
+              { value: 'never', label: t('repeat_never') },
+              { value: 'week', label: t('repeat_week') },
+              { value: '2weeks', label: t('repeat_2weeks') },
+              { value: 'month', label: t('repeat_month') },
+            ]}
+          />
+          {!!repeat && (
+            <Txt v="caption" style={{ marginTop: 8, marginHorizontal: 4 }}>
+              {t('repeat_hint', { date: shortDate(nextRepeat(date, repeat, new Date()), lang) })}
+            </Txt>
+          )}
+        </Section>
+
         <Section title={t('expense_note')}>
           <Field placeholder={t('expense_note_placeholder')} value={note} onChangeText={setNote} multiline maxLength={300} style={{ minHeight: 60 }} />
         </Section>
       </ScrollView>
       <BottomBar>
-        <Button title={t('expense_save')} onPress={save} loading={busy} disabled={!amount || !title.trim()} />
+        <Button title={t('expense_save')} onPress={save} loading={busy} disabled={!amount} />
       </BottomBar>
       <CurrencyPicker visible={pickCur} value={currency} onClose={() => setPickCur(false)} onPick={(code) => {
           setCurrency(code);

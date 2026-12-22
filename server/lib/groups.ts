@@ -2,7 +2,7 @@ import type { PoolClient } from '@neondatabase/serverless';
 
 import { sql, tx } from './db.js';
 import { ApiError } from './http.js';
-import { type Doc, isJoinOnly, isMember, mergeLegacy, moveIdentity, normalize, participantIds, releaseUser } from './rules.js';
+import { type Doc, isJoinOnly, isMember, keepNewFields, mergeLegacy, moveIdentity, normalize, participantIds, releaseUser } from './rules.js';
 
 export interface Saved {
   before: Doc | null;
@@ -33,7 +33,8 @@ export async function groupByCode(code: string) {
 export async function groupById(userId: string, id: string) {
   const rows = await sql`select id, doc, version, updated_at from groups where id = ${id}`;
   if (!rows.length) throw new ApiError(404, 'not_found');
-  // Same trust model as invite links: knowing the id is enough to read it.
+  // Reading by id is for members; anyone else needs the invite code.
+  if (!isMember(rows[0].doc, userId)) throw new ApiError(403, 'forbidden');
   return out(rows[0]);
 }
 
@@ -48,10 +49,11 @@ async function inviteCodeTaken(c: PoolClient, code: string, id: string) {
 }
 
 /** Create or update a group with optimistic concurrency (`baseVersion` 0 = create). */
-export async function saveGroup(userId: string, id: string, rawDoc: unknown, baseVersion: number): Promise<Saved> {
-  const doc = normalize(rawDoc, id);
+export async function saveGroup(userId: string, id: string, rawDoc: unknown, baseVersion: number, schema = 1): Promise<Saved> {
+  const incoming = normalize(rawDoc, id);
   return tx(async (c) => {
     const cur = await c.query('select doc, version from groups where id = $1 for update', [id]);
+    const doc = cur.rowCount && schema < 2 ? keepNewFields(cur.rows[0].doc, incoming) : incoming;
     if (!cur.rowCount) {
       if (baseVersion !== 0) throw new ApiError(404, 'not_found');
       if (!isMember(doc, userId)) throw new ApiError(403, 'forbidden');

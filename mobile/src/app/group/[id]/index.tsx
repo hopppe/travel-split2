@@ -1,19 +1,21 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { ArrowLeftRight, Plus, ScanLine, Search, Settings2, UserPlus } from 'lucide-react-native';
+import { ArrowLeftRight, Plus, Repeat, ScanLine, Search, Settings2, UserPlus } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, RefreshControl, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { balances, expenseImpact, meIn, simplifyDebts, stats } from '@/lib/balances';
+import { isSettled } from '@/lib/currency';
 import { money, monthKey, monthShort } from '@/lib/format';
 import { useT } from '@/lib/i18n';
+import { refreshGroups } from '@/lib/session';
 import { useApp, useTrip } from '@/lib/store';
 import { CATEGORY_META, useTheme } from '@/lib/theme';
-import { isPayment, type Expense, type Trip } from '@/lib/types';
+import { isPayment, payersOf, type Expense, type Trip } from '@/lib/types';
 import { BalancesTab } from '@/ui/group/BalancesTab';
 import { InsightsTab } from '@/ui/group/InsightsTab';
-import { AmountText, AvatarStack, Empty, Field, Header, IconButton, Row, Segmented, Tap, Txt } from '@/ui/kit';
+import { AmountText, AvatarStack, Button, Empty, Field, Header, IconButton, Row, Segmented, Tap, Txt } from '@/ui/kit';
 
 type Tab = 'expenses' | 'balances' | 'insights';
 type ListItem = { kind: 'month'; key: string; label: string } | { kind: 'expense'; key: string; e: Expense };
@@ -43,6 +45,12 @@ function GroupBody({ trip }: { trip: Trip }) {
   const uid = useApp((s) => s.uid);
   const [tab, setTab] = useState<Tab>('expenses');
   const [q, setQ] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = async () => {
+    setRefreshing(true);
+    await refreshGroups().catch((e) => console.warn('[group] refresh failed', e));
+    setRefreshing(false);
+  };
 
   const me = meIn(trip, uid);
   const bal = useMemo(() => balances(trip), [trip]);
@@ -55,7 +63,7 @@ function GroupBody({ trip }: { trip: Trip }) {
     if (tab !== 'expenses') return [];
     const s = q.trim().toLowerCase();
     const sorted = [...trip.expenses]
-      .filter((e) => !s || e.title.toLowerCase().includes(s) || e.paidBy.name.toLowerCase().includes(s) || (e.note ?? '').toLowerCase().includes(s) || (e.items ?? []).some((i) => i.name.toLowerCase().includes(s)))
+      .filter((e) => !s || e.title.toLowerCase().includes(s) || payersOf(e).some((p) => p.user.name.toLowerCase().includes(s)) || (e.note ?? '').toLowerCase().includes(s) || (e.items ?? []).some((i) => i.name.toLowerCase().includes(s)))
       .sort((a, b) => b.date.getTime() - a.date.getTime() || (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0));
     const out: ListItem[] = [];
     let last = '';
@@ -78,7 +86,7 @@ function GroupBody({ trip }: { trip: Trip }) {
       <View style={{ borderRadius: 24, padding: 18, backgroundColor: c.surface, marginTop: 4 }}>
         <Row style={{ justifyContent: 'space-between' }}>
           <View style={{ flex: 1 }}>
-            {Math.abs(myBal) < 0.01 ? (
+            {isSettled(myBal, base) ? (
               <Txt v="h2">{debts.length ? t('home_all_settled') : t('group_all_settled')} ✨</Txt>
             ) : (
               <>
@@ -148,6 +156,7 @@ function GroupBody({ trip }: { trip: Trip }) {
         keyExtractor={(i) => i.key}
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 40 }}
         ListHeaderComponent={header}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={c.primary} colors={[c.primary]} />}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         itemLayoutAnimation={LinearTransition.springify().damping(20)}
@@ -167,7 +176,12 @@ function GroupBody({ trip }: { trip: Trip }) {
             q ? (
               <Empty emoji="🔎" title={t('no_results')} />
             ) : (
-              <Empty emoji="🧾" title={t('expenses_empty_title')} body={t('expenses_empty_body')} />
+              <Empty
+                emoji="🧾"
+                title={t('expenses_empty_title')}
+                body={t('expenses_empty_body')}
+                action={trip.participants.filter((p) => p.isClaimed).length < 2 ? <Button small kind="secondary" title={t('invite_title')} icon={<UserPlus size={16} color={c.primary} />} onPress={() => router.push(`/group/${trip.id}/invite`)} /> : undefined}
+              />
             )
           ) : undefined
         }
@@ -226,12 +240,16 @@ function ExpenseRow({ e, trip, meId, nameOf, lang }: { e: Expense; trip: Trip; m
         </View>
         <View style={{ flex: 1 }}>
           <Txt v="bodyStrong" numberOfLines={1}>
+            {e.repeat ? <Repeat size={13} color={c.text2} /> : null}
+            {e.repeat ? ' ' : ''}
             {pay ? (e.paidBy.id === meId ? t('payment_you_paid', { to }) : e.shares[0]?.user.id === meId ? t('payment_paid_you', { from: payer }) : t('payment_row', { from: payer, to })) : e.title}
           </Txt>
           <Txt v="caption" numberOfLines={1} style={{ marginTop: 2 }}>
             {pay
               ? money(e.amount, cur)
-              : e.paidBy.id === meId
+              : e.payers
+                ? t('paid_by_many', { count: e.payers.length, amount: money(e.amount, cur) })
+                : e.paidBy.id === meId
                 ? t('you_paid', { amount: money(e.amount, cur) })
                 : t('paid_by_x', { name: payer, amount: money(e.amount, cur) })}
           </Txt>

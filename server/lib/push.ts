@@ -18,9 +18,12 @@ export function render(lang: string, key: string, params: Record<string, string>
 }
 
 const SYMBOLS: Record<string, string> = { USD: '$', EUR: '€', GBP: '£', JPY: '¥', INR: '₹', KRW: '₩', TRY: '₺', ILS: '₪' };
+// Same decimals as the app (mobile/src/lib/currency.ts).
+const NO_DECIMALS = new Set(['LBP', 'IQD', 'JPY', 'KRW', 'IDR', 'VND', 'PKR', 'LKR', 'CLP', 'COP', 'ISK', 'HUF']);
+const THREE_DECIMALS = new Set(['JOD', 'KWD', 'BHD', 'OMR', 'TND']);
 function fmt(amount: unknown, code?: string | null) {
   const c = code || 'USD';
-  const n = Number(amount || 0).toFixed(['JPY', 'KRW', 'IDR', 'VND'].includes(c) ? 0 : 2);
+  const n = Number(amount || 0).toFixed(NO_DECIMALS.has(c) ? 0 : THREE_DECIMALS.has(c) ? 3 : 2);
   return SYMBOLS[c] ? `${SYMBOLS[c]}${n}` : `${n} ${c}`;
 }
 
@@ -34,7 +37,7 @@ export async function notifyChange(before: Doc | null, after: Doc | null, actorI
   const members: Member[] = after.participants ?? [];
   const current = (m: Member | undefined) => (m && members.find((p) => p.id === m.id)) || m;
   const nameOf = (m: Member | undefined) => current(m)?.name ?? '';
-  const involved = (e: Doc) => [e.paidBy, ...(e.shares ?? []).map((s: Doc) => s.user)].map(current).filter(Boolean) as Member[];
+  const involved = (e: Doc) => [e.paidBy, ...(e.payers ?? []).map((p: Doc) => p.user), ...(e.shares ?? []).map((s: Doc) => s.user)].map(current).filter(Boolean) as Member[];
   const jobs: Job[] = [];
 
   const prevExp = new Map<string, Doc>((before.expenses ?? []).map((e: Doc) => [e.id, e]));

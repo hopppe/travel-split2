@@ -1,16 +1,16 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { Pencil, Trash2 } from 'lucide-react-native';
+import { CopyPlus, Pencil, Repeat, Trash2 } from 'lucide-react-native';
 import { View } from 'react-native';
 
 import { deleteExpense } from '@/lib/actions';
 import { baseFactor, meIn } from '@/lib/balances';
 import { confirm, showError } from '@/lib/errors';
-import { longDate, money } from '@/lib/format';
+import { longDate, money, shortDate } from '@/lib/format';
 import { useT, type TKey } from '@/lib/i18n';
 import { useApp, useTrip } from '@/lib/store';
 import { CATEGORY_META, useTheme } from '@/lib/theme';
-import { isPayment } from '@/lib/types';
-import { Avatar, Card, Divider, Empty, Header, IconButton, Row, Screen, Section, Txt, haptic } from '@/ui/kit';
+import { isPayment, payersOf } from '@/lib/types';
+import { Avatar, Button, Card, Divider, Empty, Header, IconButton, Row, Screen, Section, Txt, haptic } from '@/ui/kit';
 
 export default function ExpenseDetail() {
   const { id, eid } = useLocalSearchParams<{ id: string; eid: string }>();
@@ -75,17 +75,27 @@ export default function ExpenseDetail() {
             {longDate(e.date, lang)}
             {!pay ? ` · ${t(`cat_${e.category}` as TKey)}` : ''}
           </Txt>
+          {!!e.repeat && !!e.repeatNext && (
+            <Row gap={6}>
+              <Repeat size={14} color={c.primary} />
+              <Txt v="caption" color={c.primary} style={{ fontWeight: '700' }}>
+                {t('repeat_next', { date: shortDate(e.repeatNext, lang) })}
+              </Txt>
+            </Row>
+          )}
         </View>
 
         <Section title={t('expense_paid_by')}>
-          <Card>
-            <Row>
-              <Avatar name={e.paidBy.name} id={e.paidBy.id} size={38} />
-              <Txt v="bodyStrong" style={{ flex: 1 }}>
-                {nameOf(e.paidBy.id, e.paidBy.name)}
-              </Txt>
-              <Txt v="mono">{money(e.amount, cur)}</Txt>
-            </Row>
+          <Card style={{ gap: 12 }}>
+            {payersOf(e).map((p) => (
+              <Row key={p.user.id}>
+                <Avatar name={p.user.name} id={p.user.id} size={38} />
+                <Txt v="bodyStrong" style={{ flex: 1 }}>
+                  {nameOf(p.user.id, p.user.name)}
+                </Txt>
+                <Txt v="mono">{money(p.amount, cur)}</Txt>
+              </Row>
+            ))}
           </Card>
         </Section>
 
@@ -137,6 +147,9 @@ export default function ExpenseDetail() {
               <Txt v="body">{e.note}</Txt>
             </Card>
           </Section>
+        )}
+        {!pay && (
+          <Button style={{ marginTop: 22 }} kind="secondary" title={t('expense_again')} icon={<CopyPlus size={18} color={c.primary} />} onPress={() => router.replace(`/group/${trip.id}/expense?copy=${encodeURIComponent(e.id)}`)} />
         )}
         {addedBy && (
           <Txt v="caption" center style={{ marginTop: 20 }}>

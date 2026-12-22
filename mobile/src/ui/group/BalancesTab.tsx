@@ -1,13 +1,15 @@
 import { router } from 'expo-router';
-import { ArrowRight, BellRing } from 'lucide-react-native';
+import { ArrowRight, BellRing, Share2 } from 'lucide-react-native';
 import { Alert, Share, View } from 'react-native';
 
 import { AppError, api } from '@/lib/api';
 
 import type { Debt } from '@/lib/balances';
 import { shareUrl } from '@/lib/invite';
+import { currencyDecimals, isSettled } from '@/lib/currency';
 import { money } from '@/lib/format';
 import { useT } from '@/lib/i18n';
+import { groupSummary } from '@/lib/summary';
 import { useTheme } from '@/lib/theme';
 import type { Trip } from '@/lib/types';
 
@@ -86,7 +88,7 @@ export function BalancesTab({ trip, bal, debts, meId }: { trip: Trip; bal: Recor
                       small
                       kind={mine ? 'primary' : 'secondary'}
                       title={t('record')}
-                      onPress={() => router.push(`/group/${trip.id}/settle?from=${encodeURIComponent(d.from.id)}&to=${encodeURIComponent(d.to.id)}&amount=${d.amount.toFixed(2)}`)}
+                      onPress={() => router.push(`/group/${trip.id}/settle?from=${encodeURIComponent(d.from.id)}&to=${encodeURIComponent(d.to.id)}&amount=${d.amount.toFixed(currencyDecimals(base))}`)}
                     />
                   </Row>
                 </View>
@@ -98,6 +100,15 @@ export function BalancesTab({ trip, bal, debts, meId }: { trip: Trip; bal: Recor
           <Txt v="caption" style={{ marginTop: 8, marginHorizontal: 4 }}>
             {t('balances_simplified_hint')}
           </Txt>
+        )}
+        {trip.expenses.length > 0 && (
+          <Button
+            style={{ marginTop: 12 }}
+            kind="secondary"
+            title={t('share_summary')}
+            icon={<Share2 size={18} color={c.primary} />}
+            onPress={() => Share.share({ message: groupSummary(trip, debts, t) }).catch((e) => console.warn('[share] failed', e))}
+          />
         )}
       </Section>
 
@@ -114,10 +125,10 @@ export function BalancesTab({ trip, bal, debts, meId }: { trip: Trip; bal: Recor
                     <Txt v="bodyStrong" numberOfLines={1}>
                       {name(p.id, p.name)}
                     </Txt>
-                    <Txt v="caption" color={Math.abs(v) < 0.01 ? c.text2 : v > 0 ? c.green : c.red}>
+                    <Txt v="caption" color={isSettled(v, base) ? c.text2 : v > 0 ? c.green : c.red}>
                       {(() => {
                         const you = p.id === meId;
-                        if (Math.abs(v) < 0.01) return t(you ? 'you_are_settled' : 'is_settled');
+                        if (isSettled(v, base)) return t(you ? 'you_are_settled' : 'is_settled');
                         return v > 0 ? t(you ? 'you_get_back' : 'gets_back', { amount: money(v, base) }) : t(you ? 'you_owe_amount' : 'owes_amount', { amount: money(-v, base) });
                       })()}
                     </Txt>

@@ -107,7 +107,10 @@ function Hello({ onStart }: { onStart: () => void }) {
             onStart();
           }}
         />
-        <Button title={t('welcome_have_account')} kind="ghost" onPress={() => router.push('/account?mode=signin')} />
+        <View style={{ flexDirection: 'row' }}>
+          <Button title={t('welcome_have_invite')} kind="ghost" small onPress={() => router.push('/join')} style={{ flex: 1 }} />
+          <Button title={t('account_sign_in_btn')} kind="ghost" small onPress={() => router.push('/account?mode=signin')} style={{ flex: 1 }} />
+        </View>
       </Animated.View>
     </View>
   );

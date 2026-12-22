@@ -33,6 +33,14 @@ export interface ReceiptItem {
   assignees: string[];
 }
 
+/** Who paid, when more than one person did. */
+export interface Payer {
+  user: Member;
+  amount: number;
+}
+
+export type RepeatEvery = 'week' | '2weeks' | 'month';
+
 export interface Expense {
   id: string;
   title: string;
@@ -55,6 +63,11 @@ export interface Expense {
   tip?: number | null;
   note?: string | null;
   createdAt?: Date | null;
+  /** Two or more payers (amounts sum to `amount`). `paidBy` is then the one who paid most. See model.ts for the wire format. */
+  payers?: Payer[] | null;
+  /** Repeating expense: copies are added when `repeatNext` arrives (see repeat.ts). */
+  repeat?: RepeatEvery | null;
+  repeatNext?: Date | null;
 }
 
 export interface Trip {
@@ -73,5 +86,8 @@ export interface Trip {
   createdAt?: Date | null;
   createdBy?: string | null;
 }
+
+/** Everyone who paid for an expense, with how much. One entry for most expenses. */
+export const payersOf = (e: Expense): Payer[] => (e.payers?.length ? e.payers : [{ user: e.paidBy, amount: e.amount }]);
 
 export const isPayment = (e: Expense) => e.description === 'Payment';

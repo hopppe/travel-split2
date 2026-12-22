@@ -19,6 +19,7 @@ import { sql } from '../lib/db.js';
 import { firebasePasswordSignIn, firestoreTripsFor, verifyIdToken } from '../lib/firebase.js';
 import { deleteGroup, groupByCode, groupById, importLegacy, listGroups, moveUserGroups, releaseUserGroups, renameInGroups, saveGroup } from '../lib/groups.js';
 import { ApiError, body, json, optStr, str } from '../lib/http.js';
+import { renderJoinPage } from '../lib/joinPage.js';
 import { mailReady, resetEmail, sendMail } from '../lib/mail.js';
 import { notifyChange, sendReminder } from '../lib/push.js';
 import { userIdOf } from '../lib/rules.js';
@@ -47,6 +48,7 @@ const routes: [string, RegExp, Handler][] = [
   ['DELETE', /^groups\/([\w-]{1,80})$/, removeGroup],
   ['POST', /^groups\/([\w-]{1,80})\/remind$/, remind],
   ['GET', /^invites\/([\w-]{1,80})$/, invite],
+  ['GET', /^join\/([\w-]{1,80})$/, joinPage],
   ['GET', /^health$/, async () => json({ ok: true })],
 ];
 
@@ -171,9 +173,20 @@ async function social(req: Request) {
   const emailFree = async () => (id.email ? !(await sql`select 1 from users where email = ${id.email}`).length : false);
 
   let targetId: string | null = (await sql`select id from users where apple_sub = ${apple} or google_sub = ${google}`)[0]?.id ?? null;
-  if (!targetId && id.email) targetId = (await sql`select id from users where email = ${id.email}`)[0]?.id ?? null;
+  let linkedByEmail = false;
+  if (!targetId && id.email) {
+    targetId = (await sql`select id from users where email = ${id.email}`)[0]?.id ?? null;
+    linkedByEmail = !!targetId;
+  }
   if (!targetId && current && !current.provider) targetId = current.id; // guest on this phone becomes the account
   if (targetId) {
+    if (linkedByEmail) {
+      // The address on an email + password account was never confirmed, so someone else may have set it up.
+      // The provider has now confirmed who owns it: drop that password and its sign-ins.
+      // (Accounts from the 1.x app keep theirs in Firebase and are left alone.)
+      const dropped = await sql`update users set password_hash = null where id = ${targetId} and password_hash is not null and firebase_uid is null returning id`;
+      if (dropped.length && targetId !== current?.id) await sql`delete from sessions where user_id = ${targetId}`;
+    }
     const email = (await emailFree()) ? id.email : null;
     await sql`update users set
         apple_sub = coalesce(apple_sub, ${apple}), google_sub = coalesce(google_sub, ${google}),
@@ -316,7 +329,7 @@ async function putGroup(req: Request, [id]: string[]) {
   const user = await requireUser(req);
   const b = await body(req);
   const baseVersion = Number.isInteger(b.baseVersion) ? b.baseVersion : -1;
-  const saved = await saveGroup(user.id, id, b.group, baseVersion);
+  const saved = await saveGroup(user.id, id, b.group, baseVersion, Number(b.schema) || 1);
   waitUntil(notifyChange(saved.before, saved.after, user.id).catch((e) => console.error('[push] notify failed', e)));
   return json({ version: saved.version, group: { ...saved.after, _version: saved.version } });
 }
@@ -350,6 +363,17 @@ async function remind(req: Request, [id]: string[]) {
   const delivered = await sendReminder(group, { id: user.id, name: me.name || user.name }, target, amount);
   if (!delivered) await sql`delete from reminders where group_id = ${id} and from_user = ${user.id} and to_user = ${targetUser}`;
   return json({ ok: true, delivered: delivered > 0 });
+}
+
+/** The web page behind an invite link. Shows only the group's name, icon and size: no people, no money. */
+async function joinPage(req: Request, [code]: string[]) {
+  const g = await groupByCode(code).catch((e) => {
+    console.error('[join] lookup failed', e);
+    return undefined; // still show the page with the code
+  });
+  const lang = /^\s*ar\b/i.test(req.headers.get('accept-language') ?? '') ? 'ar' : 'en';
+  const html = renderJoinPage({ code, lang, missing: g === null, group: g ? { name: String(g.name ?? ''), emoji: String(g.emoji ?? ''), members: (g.participants ?? []).length } : null });
+  return new Response(html, { status: g === null ? 404 : 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', vary: 'accept-language' } });
 }
 
 async function invite(req: Request, [code]: string[]) {

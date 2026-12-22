@@ -78,6 +78,11 @@ export const currencyInfo = (code: string): CurrencyInfo =>
   byCode.get(code) ?? { code, name: code, symbol: code };
 export const currencyDecimals = (code: string) => byCode.get(code)?.decimals ?? 2;
 
+/** Balances this small are rounding leftovers, not debts: 0.01 for most currencies, 1 yen, 0.001 dinar. */
+export const settleEps = (code: string) => Math.pow(10, -currencyDecimals(code));
+export const isSettled = (v: number, code: string) => Math.abs(v) <= settleEps(code) * 1.0001;
+export const isSupported = (code: string | null | undefined): code is string => !!code && byCode.has(code);
+
 // USD pegs (fixed; the Swift app converts these through USD too)
 const USD_PEGS: Record<string, number> = { SAR: 3.75, AED: 3.6725, JOD: 0.709, QAR: 3.64, BHD: 0.376, OMR: 0.3845 };
 

@@ -30,10 +30,14 @@ interface Cache {
 
 const KEY = 'groups_cache_v1';
 const POLL_MS = 8000;
+/** Tells the server this version knows about payers and repeats; for older ones it keeps those fields. */
+const SCHEMA = 2;
 const empty = (owner: string | null = null): Cache => ({ owner, docs: {}, versions: {}, serverTime: null, pending: [] });
 
 let cache: Cache = empty();
 let listener: ((trips: Trip[]) => void) | null = null;
+let afterSync: ((trips: Trip[]) => void) | null = null;
+let lastSyncFailed = false;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
@@ -64,6 +68,12 @@ function emit() {
   persist();
   listener?.(Object.entries(cache.docs).map(([id, r]) => tripFrom(id, clone(r))));
 }
+
+/** Runs with the up-to-date groups after each successful sync (set by session.ts). */
+export const setAfterSync = (fn: (trips: Trip[]) => void) => (afterSync = fn);
+
+/** Groups with offline edits still waiting to be sent. */
+export const pendingEdits = () => new Set(cache.pending.map((p) => p.id)).size;
 
 /** Store a server copy; drop it when the user is no longer in it (left / removed). */
 function store(id: string, g: Raw) {
@@ -119,7 +129,12 @@ export function watchTrips(uid: string, onData: (trips: Trip[]) => void, onError
 let syncing: Promise<void> | null = null;
 /** Send queued edits, then fetch what changed. Safe to call often. */
 export function sync(): Promise<void> {
-  return (syncing ??= doSync().finally(() => (syncing = null)));
+  return (syncing ??= doSync()
+    .catch((e) => {
+      lastSyncFailed = true;
+      throw e;
+    })
+    .finally(() => (syncing = null)));
 }
 
 async function doSync() {
@@ -129,14 +144,24 @@ async function doSync() {
   const since = cache.serverTime ? new Date(Date.parse(cache.serverTime) - 10_000).toISOString() : '';
   const res = await api<{ groups: Raw[]; ids: string[]; serverTime: string }>('GET', `groups${since ? `?since=${encodeURIComponent(since)}` : ''}`);
   const pendingIds = new Set(cache.pending.map((p) => p.id));
+  // Redraw only when something is new; this runs every few seconds.
+  let changed = !cache.serverTime || lastSyncFailed;
+  lastSyncFailed = false;
   for (const g of res.groups) {
-    if (pendingIds.has(g.id) || (cache.versions[g.id] ?? 0) > g._version) continue;
+    if (pendingIds.has(g.id) || (cache.docs[g.id] && (cache.versions[g.id] ?? 0) >= g._version)) continue;
     store(g.id, g);
+    changed = true;
   }
   const keep = new Set(res.ids);
-  for (const id of Object.keys(cache.docs)) if (!keep.has(id) && !pendingIds.has(id)) forget(id);
+  for (const id of Object.keys(cache.docs))
+    if (!keep.has(id) && !pendingIds.has(id) && !creating.has(id)) {
+      forget(id);
+      changed = true;
+    }
   cache.serverTime = res.serverTime;
-  emit();
+  if (changed) emit();
+  else persist();
+  afterSync?.(Object.entries(cache.docs).map(([id, r]) => tripFrom(id, clone(r))));
 }
 
 export async function findTripByCode(code: string): Promise<Trip | null> {
@@ -144,7 +169,11 @@ export async function findTripByCode(code: string): Promise<Trip | null> {
   if (!clean) return null;
   try {
     const { group } = await api<{ group: Raw }>('GET', `invites/${encodeURIComponent(clean)}`);
-    cache.versions[group.id] = group._version;
+    // Version and copy move together: a newer version on an older copy would overwrite other people's edits.
+    if (!cache.pending.some((p) => p.id === group.id)) {
+      cache.versions[group.id] = group._version;
+      if (cache.docs[group.id]) cache.docs[group.id] = strip(group);
+    }
     return tripFrom(group.id, strip(group));
   } catch (e) {
     if (e instanceof AppError && (e.code === 'invalid_code' || e.status === 404)) return null;
@@ -155,7 +184,7 @@ export async function findTripByCode(code: string): Promise<Trip | null> {
 export async function getTrip(id: string): Promise<Trip | null> {
   try {
     const { group } = await api<{ group: Raw }>('GET', `groups/${encodeURIComponent(id)}`);
-    if (!cache.pending.some((p) => p.id === id)) cache.versions[id] = group._version;
+    cache.versions[id] = group._version; // callers replace the cached copy too
     return tripFrom(id, strip(group));
   } catch (e) {
     if (e instanceof AppError && e.status === 404) return null;
@@ -201,7 +230,7 @@ export async function mutateTrip(id: string, cached: Trip | undefined, fn: (t: T
       if (nextRaw === null) {
         await api('DELETE', `groups/${encodeURIComponent(id)}`);
       } else {
-        const r = await api<{ group: Raw }>('PUT', `groups/${encodeURIComponent(id)}`, { group: nextRaw, baseVersion: version });
+        const r = await api<{ group: Raw }>('PUT', `groups/${encodeURIComponent(id)}`, { group: nextRaw, baseVersion: version, schema: SCHEMA });
         store(id, r.group);
       }
       emit();
@@ -226,9 +255,10 @@ export async function createTrip(t: Trip) {
   const raw = toRaw(t);
   cache.docs[t.id] = raw;
   cache.versions[t.id] = 0;
+  creating.add(t.id);
   emit();
   try {
-    const r = await api<{ group: Raw }>('PUT', `groups/${encodeURIComponent(t.id)}`, { group: raw, baseVersion: 0 });
+    const r = await api<{ group: Raw }>('PUT', `groups/${encodeURIComponent(t.id)}`, { group: raw, baseVersion: 0, schema: SCHEMA });
     store(t.id, r.group);
     emit();
   } catch (e) {
@@ -236,16 +266,24 @@ export async function createTrip(t: Trip) {
     forget(t.id);
     emit();
     throw e;
+  } finally {
+    creating.delete(t.id);
   }
 }
 
+/** Groups being created right now: a sync that started earlier doesn't list them yet. */
+const creating = new Set<string>();
+
 function enqueue(p: Pending) {
   cache.pending.push(p);
-  persist();
+  emit();
 }
 
 /** Send queued offline edits, oldest first. Stops at the first network failure. */
-async function flush() {
+let flushing: Promise<void> | null = null;
+const flush = () => (flushing ??= doFlush().finally(() => (flushing = null)));
+
+async function doFlush() {
   while (cache.pending.length) {
     const id = cache.pending[0].id;
     const mine = cache.pending.filter((p) => p.id === id);
@@ -259,7 +297,8 @@ async function flush() {
       if (fresh) cache.docs[id] = toRaw(fresh);
       else forget(id);
     }
-    cache.pending = cache.pending.filter((p) => p.id !== id);
+    // Only what was sent: an edit queued while sending stays for the next round.
+    cache.pending = cache.pending.filter((p) => !mine.includes(p));
     emit();
   }
 }
@@ -272,7 +311,7 @@ async function send(job: Pending) {
         await api('DELETE', `groups/${encodeURIComponent(job.id)}`);
         forget(job.id);
       } else {
-        const r = await api<{ group: Raw }>('PUT', `groups/${encodeURIComponent(job.id)}`, { group: local, baseVersion: version });
+        const r = await api<{ group: Raw }>('PUT', `groups/${encodeURIComponent(job.id)}`, { group: local, baseVersion: version, schema: SCHEMA });
         store(job.id, r.group);
       }
       return;

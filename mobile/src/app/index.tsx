@@ -1,14 +1,15 @@
 import { Redirect, router } from 'expo-router';
-import { Plus, Settings, UserPlus } from 'lucide-react-native';
-import { useMemo } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { CloudOff, Plus, Settings, ShieldCheck, UserPlus } from 'lucide-react-native';
+import { useMemo, useState } from 'react';
+import { ActivityIndicator, RefreshControl, View } from 'react-native';
 import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { balances, meIn } from '@/lib/balances';
-import { convert } from '@/lib/currency';
+import { convert, isSettled } from '@/lib/currency';
 import { money } from '@/lib/format';
 import { useT } from '@/lib/i18n';
+import { refreshGroups } from '@/lib/session';
 import { useApp } from '@/lib/store';
 import { useTheme } from '@/lib/theme';
 import type { Trip } from '@/lib/types';
@@ -30,6 +31,19 @@ export default function Home() {
   const loaded = useApp((s) => s.tripsLoaded);
   const error = useApp((s) => s.tripsError);
   const cur = useApp((s) => s.settings.defaultCurrency);
+  const guest = useApp((s) => s.isAnonymous);
+  const unsynced = useApp((s) => s.unsynced);
+  const backupHidden = useApp((s) => s.settings.backupHidden);
+  const setSettings = useApp((s) => s.setSettings);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const refresh = async () => {
+    setRefreshing(true);
+    await refreshGroups().catch((e) => console.warn('[home] refresh failed', e)); // offline: the banner and cached groups say enough
+    setRefreshing(false);
+  };
+  // Worth asking once there is something to lose.
+  const showBackup = guest && !backupHidden && Object.values(tripsMap).some((trip) => trip.expenses.length >= 3);
 
   const rows = useMemo(() => {
     return Object.values(tripsMap)
@@ -96,6 +110,33 @@ export default function Home() {
         <Button title={t('home_join')} kind="secondary" icon={<UserPlus size={18} color={c.primary} />} onPress={() => router.push('/join')} style={{ flex: 1 }} />
       </Row>
 
+      {unsynced > 0 && (
+        <Row gap={10} style={{ marginTop: 14, padding: 12, borderRadius: 14, backgroundColor: c.amberSoft }}>
+          <CloudOff size={18} color={c.amberText} />
+          <Txt v="caption" color={c.amberText} style={{ flex: 1 }}>
+            {t('home_unsynced', { count: unsynced })}
+          </Txt>
+        </Row>
+      )}
+
+      {showBackup && (
+        <Card style={{ marginTop: 14, gap: 12 }}>
+          <Row>
+            <ShieldCheck size={24} color={c.primary} />
+            <View style={{ flex: 1 }}>
+              <Txt v="bodyStrong">{t('home_backup_title')}</Txt>
+              <Txt v="caption" style={{ marginTop: 2 }}>
+                {t('home_backup_body')}
+              </Txt>
+            </View>
+          </Row>
+          <Row gap={8}>
+            <Button small title={t('home_backup_action')} onPress={() => router.push('/account?mode=create')} style={{ flex: 1 }} />
+            <Button small kind="ghost" title={t('not_now')} onPress={() => setSettings({ backupHidden: true })} style={{ flex: 1 }} />
+          </Row>
+        </Card>
+      )}
+
       {rows.length > 0 && (
         <Txt v="label" style={{ marginTop: 26, marginBottom: 10, marginStart: 4 }}>
           {t('home_groups')}
@@ -111,6 +152,7 @@ export default function Home() {
         keyExtractor={(r) => r.trip.id}
         contentContainerStyle={{ padding: 16, paddingTop: insets.top + 10, paddingBottom: insets.bottom + 40, gap: 10 }}
         ListHeaderComponent={header}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={c.primary} colors={[c.primary]} progressViewOffset={insets.top} />}
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={
           !loaded ? (
@@ -138,7 +180,7 @@ export default function Home() {
 function GroupCard({ trip, bal }: { trip: Trip; bal: number }) {
   const { c } = useTheme();
   const { t } = useT();
-  const settled = Math.abs(bal) < 0.01;
+  const settled = isSettled(bal, trip.baseCurrencyCode);
   return (
     <Card onPress={() => router.push(`/group/${trip.id}`)} style={{ paddingVertical: 14 }}>
       <Row>

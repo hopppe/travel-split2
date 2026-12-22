@@ -27,8 +27,9 @@ export function computeSplit(
       amounts[id] = inputs[id] ?? 0;
       sum += amounts[id];
     }
-    const remainder = Math.round((total - sum) * 100) / 100;
-    return { amounts, valid: Math.abs(remainder) < 0.005, remainder };
+    const unit = 10 ** decimals;
+    const remainder = Math.round((total - sum) * unit) / unit;
+    return { amounts, valid: Math.abs(remainder) < 0.5 / unit, remainder };
   }
   if (mode === 'percent') {
     const pcts = ids.map((id) => inputs[id] ?? 0);
@@ -72,12 +73,14 @@ export function toShares(amounts: Record<string, number>, members: Member[], tot
     .map((m) => ({ user: m, amount: amounts[m.id], percentage: total ? (amounts[m.id] / total) * 100 : 0 }));
 }
 
+// Latin words match whole words (plus plurals), so "Carrefour" is not a car. Arabic takes prefixes, so it matches anywhere.
+const words = (latin: string, arabic: string) => new RegExp(`(?:^|[^a-zà-ÿ])(?:${latin})(?:s|es)?(?![a-zà-ÿ])|${arabic}`, 'i');
 const RULES: [RegExp, Category][] = [
-  [/uber|careem|taxi|cab|lyft|bolt|bus|train|metro|flight|airline|fuel|gas|petrol|parking|toll|car|rental|ferry|tram|تاكسي|أوبر|كريم|بنزين|وقود|طيران|موقف|قطار|حافلة/i, 'Transportation'],
-  [/hotel|airbnb|hostel|rent|booking|apartment|villa|resort|lodge|room|سكن|فندق|شقة|إيجار|ايجار|منتجع|شاليه/i, 'Accommodation'],
-  [/food|dinner|lunch|breakfast|brunch|coffee|cafe|café|restaurant|pizza|burger|sushi|grocer|grocery|market|snack|drinks|bar|pub|starbucks|mcdonald|kfc|bakery|tea|juice|مطعم|غداء|عشاء|فطور|قهوة|كافيه|مقهى|بقالة|سوبرماركت|شاي|عصير|بيتزا|برجر|حلويات|مخبز/i, 'Food'],
-  [/ticket|museum|tour|concert|movie|cinema|park|show|game|match|club|spa|activity|safari|diving|ski|تذكرة|تذاكر|متحف|جولة|سينما|حفلة|حديقة|نادي|سفاري|غوص/i, 'Activities'],
-  [/shop|mall|clothes|gift|souvenir|amazon|store|pharmacy|ikea|electronics|تسوق|مول|ملابس|هدية|هدايا|صيدلية|متجر/i, 'Shopping'],
+  [words('uber|careem|taxi|cab|lyft|bolt|bus|train|metro|subway ticket|flight|airline|airport|fuel|gas|gasoline|petrol|diesel|parking|toll|car|car rental|ferry|ferries|tram|scooter', 'تاكسي|أوبر|كريم|بنزين|وقود|طيران|موقف|قطار|حافلة'), 'Transportation'],
+  [words('hotel|airbnb|hostel|rent|booking|apartment|flat|villa|resort|lodge|room|motel', 'سكن|فندق|شقة|إيجار|ايجار|منتجع|شاليه'), 'Accommodation'],
+  [words('food|dinner|lunch|breakfast|brunch|coffee|cafe|café|restaurant|pizza|pizzeria|burger|sushi|grocer|grocery|groceries|market|supermarket|carrefour|snack|drink|bar|pub|beer|wine|starbucks|mcdonald|mcdonald\'s|kfc|bakery|bakeries|tea|juice|ice cream|takeaway|takeout', 'مطعم|غداء|عشاء|فطور|قهوة|كافيه|مقهى|بقالة|سوبرماركت|شاي|عصير|بيتزا|برجر|حلويات|مخبز'), 'Food'],
+  [words('ticket|museum|tour|concert|movie|cinema|park|show|game|match|club|spa|activity|activities|safari|diving|ski|skiing|theater|theatre|zoo|festival', 'تذكرة|تذاكر|متحف|جولة|سينما|حفلة|حديقة|نادي|سفاري|غوص'), 'Activities'],
+  [words('shop|shopping|mall|clothes|clothing|gift|souvenir|amazon|store|pharmacy|pharmacies|ikea|electronics', 'تسوق|مول|ملابس|هدية|هدايا|صيدلية|متجر'), 'Shopping'],
 ];
 
 export function guessCategory(title: string): Category | null {
