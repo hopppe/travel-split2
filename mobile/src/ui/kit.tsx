@@ -164,6 +164,7 @@ export function Txt({
       {...rest}
       style={[
         VARIANTS[v] as any,
+        rtl && { letterSpacing: 0 }, // Arabic letters join; Android also measures spaced Arabic too narrow
         { color: color ?? (dim ? c.text2 : c.text), writingDirection: rtl ? 'rtl' : 'ltr' },
         center && { textAlign: 'center' },
         style,
